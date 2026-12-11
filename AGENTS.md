@@ -1,6 +1,6 @@
 # Repository instructions
 
-Servicing Studio: authenticated loan/card servicing with a deterministic financial engine, Gemini, public-policy RAG, and text/voice. Docker Compose is the deployment profile; SQLite and in-memory retrieval are isolated test adapters. See `README.md` for setup and `docs/ARCHITECTURE.md` for design and limitations.
+Servicing Studio: authenticated loan/card servicing with a deterministic financial engine, Gemini, public-policy RAG, and text/voice. Docker Compose is the deployment profile; SQLite and in-memory retrieval are isolated test adapters. See `README.md` for setup, `docs/ARCHITECTURE.md` for design, and `docs/PERFORMANCE.md` for measured evidence and limitations.
 
 ## Work rules
 
@@ -58,7 +58,7 @@ docker compose exec api python -m pytest -q -p no:cacheprovider
 - For cache/retrieval/AI changes, run `docker compose exec api python -m scripts.verify_stack --public-cache --ai-requests 4 --concurrency 4` when live quota use is authorized. Never add `--mutations` without approval. Reports are in `evidence/`; keep generated reports out of Git unless explicitly selected and sanitized.
 - Use `tests/test_financial_actions.py` for execution/replay, `test_dialogue.py` for context, `test_ai_planning.py` for planning, `test_retrieval.py` for retrieval, `test_security.py` for privacy and isolation, and `test_voice.py` for audio transport. Shared fixtures and HTTP helpers live in `tests/conftest.py` and `tests/support.py`. Add focused regression tests for behavior changes.
 - `scripts/verify_live.py` uses isolated fixtures; hosted audio/retrieval consumes quota. `tests/browser_smoke.py` needs host Playwright/Chromium and uses isolated local fixtures. Real microphone/interrupt behavior needs manual browser verification. Do not install tools silently.
-- Inspect `git diff --check` and the final diff. Update existing README/architecture/draw.io only when relevant; avoid additional guide files. Report changed files, commands actually executed, measured results, and any unverified behavior. If asked to inspect only, do not edit or run tests.
+- Inspect `git diff --check` and the final diff. Update existing README/architecture/draw.io only when relevant. Keep performance evidence in `docs/PERFORMANCE.md`; use `scripts.release_evidence` to aggregate only allowed numeric fields from successful live reports. Do not commit raw reports. Report changed files, commands actually executed, measured results, and any unverified behavior. If asked to inspect only, do not edit or run tests.
 
 - Compound read/policy questions: `app/ai/compound.py` and `Engine.compound_chat`; max three explicit parts, no mixed mutations, one scoped transaction and idempotent turn. Keep original input gate and outbound projection; do not stream unchecked model output. `tests/test_dialogue.py` exercises HTTP/WS, isolation, fallback and action guards.
 

@@ -126,7 +126,7 @@
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="note" parent="1" vertex="1" value="Local Compose: PostgreSQL and valid local knowledge are essential. Redis and Qdrant may degrade; the hosted audio boundary requires consent." style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=13;fontColor=#52677A;fontStyle=0;spacing=0;">
+        <mxCell id="note" parent="1" vertex="1" value="Local Compose: initial ingestion precedes API startup. Database and local knowledge are essential; Redis/Qdrant may degrade at runtime. Hosted audio requires consent." style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=13;fontColor=#52677A;fontStyle=0;spacing=0;">
           <mxGeometry x="48" y="718" width="1300" height="42" as="geometry" />
         </mxCell>
         <mxCell id="e11" parent="1" edge="1" source="api" target="publisher" value="operator route" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=0;strokeColor=#64748B;strokeWidth=1.7;endArrow=block;endFill=1;fontFamily=Helvetica;fontSize=12;fontColor=#334155;labelBackgroundColor=#FFFFFF;">
@@ -720,7 +720,7 @@
         <mxCell id="verify" parent="1" vertex="1" value="Regression + live checks&#10;Latency · accuracy · isolation" style="rounded=1;arcSize=9;whiteSpace=wrap;html=0;fillColor=#F8FAFC;strokeColor=#94A3B8;strokeWidth=1.6;fontFamily=Helvetica;fontSize=15;fontColor=#142B42;align=center;verticalAlign=middle;spacing=8;">
           <mxGeometry x="725" y="590" width="270" height="82" as="geometry" />
         </mxCell>
-        <mxCell id="review" parent="1" vertex="1" value="Operator diagnostics&#10;Bounded local evidence" style="rounded=1;arcSize=9;whiteSpace=wrap;html=0;fillColor=#EFF5FA;strokeColor=#55718B;strokeWidth=1.6;fontFamily=Helvetica;fontSize=15;fontColor=#142B42;align=center;verticalAlign=middle;spacing=8;">
+        <mxCell id="review" parent="1" vertex="1" value="Release evidence&#10;Sanitized aggregate" style="rounded=1;arcSize=9;whiteSpace=wrap;html=0;fillColor=#EFF5FA;strokeColor=#55718B;strokeWidth=1.6;fontFamily=Helvetica;fontSize=15;fontColor=#142B42;align=center;verticalAlign=middle;spacing=8;">
           <mxGeometry x="1080" y="590" width="270" height="82" as="geometry" />
         </mxCell>
         <mxCell id="e7" parent="1" edge="1" source="api" target="span" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=0;strokeColor=#64748B;strokeWidth=1.7;endArrow=block;endFill=1;fontFamily=Helvetica;fontSize=12;fontColor=#334155;labelBackgroundColor=#FFFFFF;dashed=1;">

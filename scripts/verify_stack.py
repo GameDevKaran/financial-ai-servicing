@@ -33,10 +33,12 @@ def percentiles(samples):
 
 def verify(args):
     report = {'kind':'running Compose infrastructure, live HTTP','recorded_utc':datetime.now(timezone.utc).isoformat(),'checks':{},'limitations':['Only two synthetic customers. No distributed cluster or production SLA.','Default load experiment exercises account reads; optional --ai-requests adds a small live AI experiment.']}
-    def check(name, fn):
+    def check(name, fn, accept=None):
         t=time.perf_counter()
         try:
-            report['checks'][name]={'status':'pass','result':fn()}
+            result = fn()
+            status = 'pass' if accept is None or accept(result) else 'fail'
+            report['checks'][name] = {'status': status, 'result': result}
         except Exception as exc:
             report['checks'][name]={'status':'fail','error':type(exc).__name__,'reason':str(exc) if isinstance(exc,AssertionError) else None}
         report['checks'][name]['elapsed_ms']=round((time.perf_counter()-t)*1000,3)
@@ -116,8 +118,8 @@ def verify(args):
                 with ThreadPoolExecutor(max_workers=min(args.concurrency,args.ai_requests,8)) as pool: rows=list(pool.map(run,range(args.ai_requests)))
                 ok=sum(x[1] for x in rows)
                 return {**percentiles([x[0] for x in rows]),'concurrency':min(args.concurrency,args.ai_requests,8),'successful_grounded_turns':ok,'fallback_or_invalid_turns':len(rows)-ok,'requests_per_second':round(len(rows)/(time.perf_counter()-t),2),'verification_paths':[x[3] for x in rows],'provider_statuses':[x[2] for x in rows]}
-            check('concurrent_ai_turns',ai_load)
-            report['checks']['concurrent_ai_turns']['status']='pass' if report['checks']['concurrent_ai_turns'].get('result',{}).get('successful_grounded_turns')==args.ai_requests else 'fail'
+            check('concurrent_ai_turns', ai_load,
+                  accept=lambda result: result['successful_grounded_turns'] == args.ai_requests)
             report['limitations'].append('Optional AI load is a small read-only live experiment; it is not a provider capacity benchmark.')
         if args.mutations:
             def confirm():
