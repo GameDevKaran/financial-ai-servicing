@@ -71,7 +71,7 @@
         <mxCell id="e2" parent="1" edge="1" source="api" target="engine" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=0;strokeColor=#64748B;strokeWidth=1.7;endArrow=block;endFill=1;fontFamily=Helvetica;fontSize=12;fontColor=#334155;labelBackgroundColor=#FFFFFF;">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e3" parent="1" edge="1" source="operator" target="publisher" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=0;strokeColor=#64748B;strokeWidth=1.7;endArrow=block;endFill=1;fontFamily=Helvetica;fontSize=12;fontColor=#334155;labelBackgroundColor=#FFFFFF;">
+        <mxCell id="e3" parent="1" edge="1" source="operator" target="api" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=0;strokeColor=#64748B;strokeWidth=1.7;endArrow=block;endFill=1;fontFamily=Helvetica;fontSize=12;fontColor=#334155;labelBackgroundColor=#FFFFFF;">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="e4" parent="1" edge="1" source="engine" target="pg" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=0;strokeColor=#64748B;strokeWidth=1.7;endArrow=block;endFill=1;fontFamily=Helvetica;fontSize=12;fontColor=#334155;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.3;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;">
@@ -114,7 +114,7 @@
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="e9" parent="1" edge="1" source="q" target="gemini" value="embeddings" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=0;strokeColor=#64748B;strokeWidth=1.7;endArrow=block;endFill=1;fontFamily=Helvetica;fontSize=12;fontColor=#334155;labelBackgroundColor=#FFFFFF;">
+        <mxCell id="e9" parent="1" edge="1" source="engine" target="gemini" value="planning / embeddings" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=0;strokeColor=#64748B;strokeWidth=1.7;endArrow=block;endFill=1;fontFamily=Helvetica;fontSize=12;fontColor=#334155;labelBackgroundColor=#FFFFFF;">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="e10" parent="1" edge="1" source="api" target="jaeger" value="safe spans" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=0;strokeColor=#64748B;strokeWidth=1.7;endArrow=block;endFill=1;fontFamily=Helvetica;fontSize=12;fontColor=#334155;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;dashed=1;">
@@ -126,8 +126,17 @@
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="note" parent="1" vertex="1" value="Only the customer API and private trace UI bind to loopback; hosted audio is a disclosed exception to outbound minimization." style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=13;fontColor=#52677A;fontStyle=0;spacing=0;">
+        <mxCell id="note" parent="1" vertex="1" value="Local Compose: PostgreSQL and valid local knowledge are essential. Redis and Qdrant may degrade; the hosted audio boundary requires consent." style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=13;fontColor=#52677A;fontStyle=0;spacing=0;">
           <mxGeometry x="48" y="718" width="1300" height="42" as="geometry" />
+        </mxCell>
+        <mxCell id="e11" parent="1" edge="1" source="api" target="publisher" value="operator route" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=0;strokeColor=#64748B;strokeWidth=1.7;endArrow=block;endFill=1;fontFamily=Helvetica;fontSize=12;fontColor=#334155;labelBackgroundColor=#FFFFFF;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e12" parent="1" edge="1" source="publisher" target="gemini" value="candidate embeddings" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=0;strokeColor=#64748B;strokeWidth=1.7;endArrow=block;endFill=1;fontFamily=Helvetica;fontSize=12;fontColor=#334155;labelBackgroundColor=#FFFFFF;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e13" parent="1" edge="1" source="api" target="gemini" value="speech adapter" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=0;strokeColor=#64748B;strokeWidth=1.7;endArrow=block;endFill=1;fontFamily=Helvetica;fontSize=12;fontColor=#334155;labelBackgroundColor=#FFFFFF;">
+          <mxGeometry relative="1" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>
@@ -173,7 +182,7 @@
         <mxCell id="action" parent="1" vertex="1" value="Explicit action&#10;Exact amount / target" style="rounded=1;arcSize=9;whiteSpace=wrap;html=0;fillColor=#FFF2E2;strokeColor=#B77A31;strokeWidth=1.6;fontFamily=Helvetica;fontSize=15;fontColor=#142B42;align=center;verticalAlign=middle;spacing=8;">
           <mxGeometry x="1053" y="510" width="298" height="86" as="geometry" />
         </mxCell>
-        <mxCell id="out" parent="1" vertex="1" value="Guarded response or proposal&#10;Persist turn · render progressively" style="rounded=1;arcSize=9;whiteSpace=wrap;html=0;fillColor=#E8F4F1;strokeColor=#237F72;strokeWidth=1.6;fontFamily=Helvetica;fontSize=15;fontColor=#142B42;align=center;verticalAlign=middle;spacing=8;">
+        <mxCell id="out" parent="1" vertex="1" value="Guarded response or proposal&#10;Persist turn · verified display" style="rounded=1;arcSize=9;whiteSpace=wrap;html=0;fillColor=#E8F4F1;strokeColor=#237F72;strokeWidth=1.6;fontFamily=Helvetica;fontSize=15;fontColor=#142B42;align=center;verticalAlign=middle;spacing=8;">
           <mxGeometry x="565" y="642" width="270" height="68" as="geometry" />
         </mxCell>
         <mxCell id="e1" parent="1" edge="1" source="in" target="gate" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=0;strokeColor=#64748B;strokeWidth=1.7;endArrow=block;endFill=1;fontFamily=Helvetica;fontSize=12;fontColor=#334155;labelBackgroundColor=#FFFFFF;">
@@ -448,7 +457,7 @@
         <mxCell id="e9" parent="1" edge="1" source="active" target="cache" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=0;strokeColor=#64748B;strokeWidth=1.7;endArrow=block;endFill=1;fontFamily=Helvetica;fontSize=12;fontColor=#334155;labelBackgroundColor=#FFFFFF;">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e10" parent="1" edge="1" source="cache" target="contacts" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=0;strokeColor=#64748B;strokeWidth=1.7;endArrow=block;endFill=1;fontFamily=Helvetica;fontSize=12;fontColor=#334155;labelBackgroundColor=#FFFFFF;dashed=1;">
+        <mxCell id="e10" parent="1" edge="1" source="active" target="contacts" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=0;strokeColor=#64748B;strokeWidth=1.7;endArrow=block;endFill=1;fontFamily=Helvetica;fontSize=12;fontColor=#334155;labelBackgroundColor=#FFFFFF;dashed=1;">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="e11" parent="1" edge="1" source="draft" target="fail" value="invalid" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=0;strokeColor=#64748B;strokeWidth=1.7;endArrow=block;endFill=1;fontFamily=Helvetica;fontSize=12;fontColor=#334155;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;dashed=1;">
@@ -459,8 +468,11 @@
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="note" parent="1" vertex="1" value="Dashboard releases survive rebuilds. Service messages save separately: same document index, unchanged draft." style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=13;fontColor=#52677A;fontStyle=0;spacing=0;">
+        <mxCell id="note" parent="1" vertex="1" value="Active policy identity includes reviewed topics / excerpts; message-only saves preserve it and leave the draft untouched. Prior release retained for rollback." style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=13;fontColor=#52677A;fontStyle=0;spacing=0;">
           <mxGeometry x="48" y="718" width="1300" height="42" as="geometry" />
+        </mxCell>
+        <mxCell id="e12" parent="1" edge="1" source="candidate" target="fail" value="index failed" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=0;strokeColor=#64748B;strokeWidth=1.7;endArrow=block;endFill=1;fontFamily=Helvetica;fontSize=12;fontColor=#334155;labelBackgroundColor=#FFFFFF;">
+          <mxGeometry relative="1" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>
@@ -491,7 +503,7 @@
         <mxCell id="validate" parent="1" vertex="1" value="Validate exact intent&#10;Integer minor units" style="rounded=1;arcSize=9;whiteSpace=wrap;html=0;fillColor=#E8F4F1;strokeColor=#237F72;strokeWidth=1.6;fontFamily=Helvetica;fontSize=15;fontColor=#142B42;align=center;verticalAlign=middle;spacing=8;">
           <mxGeometry x="380" y="220" width="275" height="76" as="geometry" />
         </mxCell>
-        <mxCell id="proposal" parent="1" vertex="1" value="Session-owned proposal&#10;Exact amount and target" style="rounded=1;arcSize=9;whiteSpace=wrap;html=0;fillColor=#E8F4F1;strokeColor=#237F72;strokeWidth=1.6;fontFamily=Helvetica;fontSize=15;fontColor=#142B42;align=center;verticalAlign=middle;spacing=8;">
+        <mxCell id="proposal" parent="1" vertex="1" value="Session + conversation scope&#10;Exact amount and target" style="rounded=1;arcSize=9;whiteSpace=wrap;html=0;fillColor=#E8F4F1;strokeColor=#237F72;strokeWidth=1.6;fontFamily=Helvetica;fontSize=15;fontColor=#142B42;align=center;verticalAlign=middle;spacing=8;">
           <mxGeometry x="720" y="220" width="275" height="76" as="geometry" />
         </mxCell>
         <mxCell id="decision" parent="1" vertex="1" value="On-screen confirmation&#10;Confirm / Cancel" style="rounded=1;arcSize=9;whiteSpace=wrap;html=0;fillColor=#FFF2E2;strokeColor=#B77A31;strokeWidth=1.6;fontFamily=Helvetica;fontSize=15;fontColor=#142B42;align=center;verticalAlign=middle;spacing=8;">
@@ -506,7 +518,7 @@
         <mxCell id="e3" parent="1" edge="1" source="proposal" target="decision" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=0;strokeColor=#64748B;strokeWidth=1.7;endArrow=block;endFill=1;fontFamily=Helvetica;fontSize=12;fontColor=#334155;labelBackgroundColor=#FFFFFF;">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="recheck" parent="1" vertex="1" value="Revalidate ownership&#10;Expiry + request ID" style="rounded=1;arcSize=9;whiteSpace=wrap;html=0;fillColor=#E8F4F1;strokeColor=#237F72;strokeWidth=1.6;fontFamily=Helvetica;fontSize=15;fontColor=#142B42;align=center;verticalAlign=middle;spacing=8;">
+        <mxCell id="recheck" parent="1" vertex="1" value="Revalidate scope, expiry&#10;and request identity" style="rounded=1;arcSize=9;whiteSpace=wrap;html=0;fillColor=#E8F4F1;strokeColor=#237F72;strokeWidth=1.6;fontFamily=Helvetica;fontSize=15;fontColor=#142B42;align=center;verticalAlign=middle;spacing=8;">
           <mxGeometry x="1075" y="430" width="275" height="82" as="geometry" />
         </mxCell>
         <mxCell id="transaction" parent="1" vertex="1" value="Lock customer row&#10;Execute atomically + audit" style="rounded=1;arcSize=9;whiteSpace=wrap;html=0;fillColor=#EAF0FA;strokeColor=#5276AE;strokeWidth=1.6;fontFamily=Helvetica;fontSize=15;fontColor=#142B42;align=center;verticalAlign=middle;spacing=8;">
@@ -535,7 +547,7 @@
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="note" parent="1" vertex="1" value="Repeated request IDs return the recorded result; replayed proposals do not produce a second mutation." style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=13;fontColor=#52677A;fontStyle=0;spacing=0;">
+        <mxCell id="note" parent="1" vertex="1" value="Proposal scope survives history pruning. Financial decisions use the stored payload, independent of policy publication; retries cannot execute twice." style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=13;fontColor=#52677A;fontStyle=0;spacing=0;">
           <mxGeometry x="48" y="718" width="1300" height="42" as="geometry" />
         </mxCell>
       </root>
@@ -561,7 +573,7 @@
         <mxCell id="foot" parent="1" vertex="1" value="FUNCTIONAL POC  ·  SYNTHETIC DATA  ·  LOCAL COMPOSE" style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#64748B;fontStyle=1;spacing=0;">
           <mxGeometry x="48" y="775" width="1300" height="25" as="geometry" />
         </mxCell>
-        <mxCell id="mic" parent="1" vertex="1" value="Microphone / X&#10;Browser permissions" style="rounded=1;arcSize=9;whiteSpace=wrap;html=0;fillColor=#EFF5FA;strokeColor=#55718B;strokeWidth=1.6;fontFamily=Helvetica;fontSize=15;fontColor=#142B42;align=center;verticalAlign=middle;spacing=8;">
+        <mxCell id="mic" parent="1" vertex="1" value="Microphone / X&#10;Permission + audio setup" style="rounded=1;arcSize=9;whiteSpace=wrap;html=0;fillColor=#EFF5FA;strokeColor=#55718B;strokeWidth=1.6;fontFamily=Helvetica;fontSize=15;fontColor=#142B42;align=center;verticalAlign=middle;spacing=8;">
           <mxGeometry x="48" y="220" width="250" height="82" as="geometry" />
         </mxCell>
         <mxCell id="relay" parent="1" vertex="1" value="Bounded audio relay&#10;Streaming transcript" style="rounded=1;arcSize=9;whiteSpace=wrap;html=0;fillColor=#E8F4F1;strokeColor=#237F72;strokeWidth=1.6;fontFamily=Helvetica;fontSize=15;fontColor=#142B42;align=center;verticalAlign=middle;spacing=8;">
@@ -579,7 +591,7 @@
         <mxCell id="engine" parent="1" vertex="1" value="Shared servicing engine&#10;Guarded response" style="rounded=1;arcSize=9;whiteSpace=wrap;html=0;fillColor=#E8F4F1;strokeColor=#237F72;strokeWidth=1.6;fontFamily=Helvetica;fontSize=15;fontColor=#142B42;align=center;verticalAlign=middle;spacing=8;">
           <mxGeometry x="710" y="430" width="260" height="82" as="geometry" />
         </mxCell>
-        <mxCell id="private" parent="1" vertex="1" value="Private response&#10;Screen / device speech" style="rounded=1;arcSize=9;whiteSpace=wrap;html=0;fillColor=#EAF0FA;strokeColor=#5276AE;strokeWidth=1.6;fontFamily=Helvetica;fontSize=15;fontColor=#142B42;align=center;verticalAlign=middle;spacing=8;">
+        <mxCell id="private" parent="1" vertex="1" value="Private response&#10;Screen / local voice" style="rounded=1;arcSize=9;whiteSpace=wrap;html=0;fillColor=#EAF0FA;strokeColor=#5276AE;strokeWidth=1.6;fontFamily=Helvetica;fontSize=15;fontColor=#142B42;align=center;verticalAlign=middle;spacing=8;">
           <mxGeometry x="1080" y="350" width="270" height="78" as="geometry" />
         </mxCell>
         <mxCell id="public" parent="1" vertex="1" value="Approved public response&#10;Hosted TTS if eligible" style="rounded=1;arcSize=9;whiteSpace=wrap;html=0;fillColor=#F2EDFA;strokeColor=#8065B0;strokeWidth=1.6;fontFamily=Helvetica;fontSize=15;fontColor=#142B42;align=center;verticalAlign=middle;spacing=8;">
@@ -632,7 +644,7 @@
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="note" parent="1" vertex="1" value="Raw microphone audio reaches hosted STT before transcript checks. Physical interruption latency is a manual acceptance test." style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=13;fontColor=#52677A;fontStyle=0;spacing=0;">
+        <mxCell id="note" parent="1" vertex="1" value="Permission and worklet setup overlap; PCM waits for readiness. Voice displays verified replies immediately. Hosted STT sees raw audio; private speech remains local. Measure acoustic latency separately." style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=13;fontColor=#52677A;fontStyle=0;spacing=0;">
           <mxGeometry x="48" y="718" width="1300" height="42" as="geometry" />
         </mxCell>
       </root>
@@ -720,8 +732,11 @@
         <mxCell id="e9" parent="1" edge="1" source="verify" target="review" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=0;strokeColor=#64748B;strokeWidth=1.7;endArrow=block;endFill=1;fontFamily=Helvetica;fontSize=12;fontColor=#334155;labelBackgroundColor=#FFFFFF;">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="note" parent="1" vertex="1" value="Provider availability, relevance and load must be independently evaluated. Database failure never reports financial success." style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=13;fontColor=#52677A;fontStyle=0;spacing=0;">
+        <mxCell id="note" parent="1" vertex="1" value="Live: process. Ready: database + local knowledge. Health: vector/cache degradation. Chat retries and breaker are separate from embeddings and speech." style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=13;fontColor=#52677A;fontStyle=0;spacing=0;">
           <mxGeometry x="48" y="718" width="1300" height="42" as="geometry" />
+        </mxCell>
+        <mxCell id="e10" parent="1" edge="1" source="fallback" target="ok" value="validated fallback" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=0;strokeColor=#64748B;strokeWidth=1.7;endArrow=block;endFill=1;fontFamily=Helvetica;fontSize=12;fontColor=#334155;labelBackgroundColor=#FFFFFF;">
+          <mxGeometry relative="1" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>

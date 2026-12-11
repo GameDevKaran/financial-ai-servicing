@@ -10,7 +10,7 @@ from app.retrieval.contacts import registry
 
 # Conversational aliases must never shadow account or action routing.
 SOCIAL_WORDS = frozenset(
-    "hi hello hey good morning afternoon evening night namaste thanks thank you "
+    "hi hello hey yo good morning afternoon evening night namaste thanks thank you "
     "thankyou a lot very much many how are doing is it going welcome well come "
     "no problem bye goodbye see help what can do please okay ok greetings "
     "cheers appreciate fine today there kindly assistance need".split()
@@ -40,9 +40,13 @@ def validate_messages(entries):
             if not isinstance(phrase, str) or len(phrase) > 80:
                 raise ValueError(f"{category}: invalid service message phrase.")
             key = canonical(phrase)
-            if (not re.fullmatch(r"[a-z]+(?: [a-z]+){0,7}", key)
-                    or not set(key.split()) <= SOCIAL_WORDS or key in aliases):
-                raise ValueError(f"{category}: use unique conversational phrases only; account, policy and action requests are not allowed.")
+            if not re.fullmatch(r"[a-z]+(?: [a-z]+){0,7}", key):
+                raise ValueError(f"{category}: each alias must contain one to eight English words.")
+            if key in aliases:
+                raise ValueError(f"{category}: duplicate alias '{key}' (case and trailing punctuation are ignored).")
+            unsupported = sorted(set(key.split()) - SOCIAL_WORDS)
+            if unsupported:
+                raise ValueError(f"{category}: unsupported conversational word(s): {', '.join(unsupported)}. Use the supported vocabulary; account, policy and action requests cannot be aliases.")
             aliases.add(key)
 
 

@@ -8,8 +8,8 @@ from contextlib import contextmanager
 from app.infrastructure.store import Store, DomainError, money
 from app.infrastructure.history import require_conversation, save_turn
 from app.ai.router import Router, Route, PAYMENT
-from app.ai.conversation import service_reply, context_read, DOMAIN, FOLLOWUP, HARDSHIP, FALLBACK, spoken_due_read, payment_dialogue
-from app.ai.dialogue_state import read_context, repair_intent, CAPABILITIES
+from app.ai.conversation import service_reply, context_read, DOMAIN, FOLLOWUP, HARDSHIP, FALLBACK, spoken_due_read, payment_dialogue, contextual_clarification
+from app.ai.dialogue_state import read_context, repair_intent, CAPABILITIES, normalize_read
 from app.retrieval.contacts import registry, support_message
 from app.ai.compound import split_questions, explicit_workflow, ACTION_START, MAX_PARTS
 from app.ai.assistant import Assistant, ACCOUNT_ONLY
@@ -45,11 +45,14 @@ class Engine:
             if r['fingerprint']!=fp: raise Conflict('Request ID already used for different content.')
             return json.loads(r['response'])
     def persist(self,c,ctx,rid,fp,result):
+        # Persist a local scope marker even after the visible history is pruned.
+        result['context_scope'] = ctx.get('conversation_id')
         # Only approved, locally derived contact records can produce links.
         contacts=[contact for contact in registry(self.assistant.index).values() if contact['email'] in result['text']]
         if contacts: result['support_contacts']=contacts
         if result.get('citations'):
             result['metrics'].setdefault('corpus_version', self.assistant.index.version)
+            result['metrics']['policy_version'] = self.assistant.index.policy_version
         result['voice_visibility']='public_policy' if hosted_speech_text(result,self.assistant.index.catalog['approved_excerpts'])==result['text'] else 'local_only'
         c.execute('INSERT INTO turns(session_id,request_id,fingerprint,response) VALUES(?,?,?,?)',(ctx['sid'],rid,fp,json.dumps(result,separators=(',',':'))))
         save_turn(c,ctx,rid,result)
@@ -65,11 +68,15 @@ class Engine:
             if ctx.get('conversation_id'):
                 rows=c.execute('SELECT t.response FROM conversation_turns h JOIN turns t ON t.session_id=h.session_id AND t.request_id=h.request_id WHERE h.conversation_id=? ORDER BY h.created DESC LIMIT 12',(ctx['conversation_id'],)).fetchall()
             else:
-                rows=c.execute('SELECT response FROM turns WHERE session_id=? ORDER BY rowid DESC LIMIT 12',(ctx['sid'],)).fetchall()
+                rows=c.execute('SELECT t.response FROM turns t WHERE t.session_id=? AND NOT EXISTS (SELECT 1 FROM conversation_turns h WHERE h.session_id=t.session_id AND h.request_id=t.request_id) ORDER BY rowid DESC LIMIT 12',(ctx['sid'],)).fetchall()
         # Persisted, bounded semantic context, never raw messages, amounts or account IDs.
         # Use only the latest meaningful turn. Do not accumulate stale tools
         # or topics across unrelated questions or switch between account scopes.
         history=[json.loads(row['response']) for row in rows]
+        if not ctx.get('conversation_id'):
+            # Legacy rows without an explicit scope cannot establish a payment
+            # reference after their conversation history has been pruned.
+            history=[r for r in history if 'context_scope' in r and r['context_scope'] is None]
         repair={k:v for k,v in read_context(history,self.assistant.reads).items() if v}
         for position,result in enumerate(history):
             if result.get('source')=='workflow_switch':
@@ -81,7 +88,7 @@ class Engine:
             if result.get('status')!='ok': break
             if result.get('workflow')!=workflow: break
             reads=[name for name in result.get('tools') or [result.get('tool')] if name in self.assistant.reads and self.tools[name].workflow==workflow]
-            topics=[self.assistant.index.catalog['topics'][cite['id']] for cite in result.get('citations',[]) if result.get('metrics',{}).get('corpus_version')==self.assistant.index.version and cite.get('id') in self.assistant.index.catalog['topics']]
+            topics=[self.assistant.index.catalog['topics'][cite['id']] for cite in result.get('citations',[]) if result.get('metrics',{}).get('policy_version')==self.assistant.index.policy_version and cite.get('id') in self.assistant.index.catalog['topics']]
             return None,{**repair,'recent_read_tools':reads[:3],'policy_topics':topics[:2],
                          'can_reference_due':position==0 and reads==['loan.due'] and not result.get('citations') and not result.get('metrics',{}).get('compound_parts') and bool(result.get('data',{}).get('next_due'))} if reads or topics else repair or None
         return None,repair or None
@@ -104,12 +111,15 @@ class Engine:
             if special and special[0]=='crisis_support':
                 route=Route(None,{},special[0],special[1]); blocked=None
             elif blocked: route=Route(None,{},'input_guard',blocked)
-            elif special and not (repair and special[0]=='dialogue_reply' and repair[0]=='recap'): route=Route(None,{},special[0],special[1])
+            elif special and not (repair and special[0]=='dialogue_reply' and repair[0] in ('recap','policy_recap')): route=Route(None,{},special[0],special[1])
             elif payment:
                 route=Route('loan.pay',{'next_due':True},'context_payment') if payment[0]=='next_due' else Route(None,{},'payment_clarification',payment[1])
             elif repair:
                 kind,value=repair
-                if kind=='recap' and len(value)==1:
+                if kind == 'policy_recap':
+                    plan,evidence,advanced_metrics,source = await self.assistant._plan(text,workflow,prior,policy_recap=True)
+                    route = Route(None,{},source,'') if plan is not None else Route(None,{},'clarification',contextual_clarification(prior,workflow))
+                elif kind=='recap' and len(value)==1:
                     route=Route(value[0],{},'context_recap')
                 elif kind in ('recap','combined'):
                     names=value if kind=='recap' else ['loan.balance','card.balance']
@@ -130,15 +140,15 @@ class Engine:
                 resolved=context_read(text,workflow,prior) if not policy_question else None
                 if resolved:
                     route=Route(resolved,{},'account_read')
-                elif policy_question or (prior and prior.get('policy_topics') and FOLLOWUP.search(text.strip()) and not (local and local.tool in self.assistant.reads and ACCOUNT_ONLY.fullmatch(text.strip()))):
+                elif policy_question or (prior and prior.get('policy_topics') and FOLLOWUP.search(normalize_read(text)) and not (local and local.tool in self.assistant.reads and ACCOUNT_ONLY.fullmatch(text.strip()))):
                     plan,evidence,advanced_metrics,source=await self.assistant.plan(text,workflow,prior)
                     route=Route(None,{},source,'') if plan is not None else Route(None,{},'clarification',FALLBACK+' '+support)
-                elif local and local.tool in self.assistant.reads and (DOMAIN.search(text) or (prior and (prior.get('recent_read_tools') or prior.get('policy_topics')) and FOLLOWUP.search(text.strip())) or ACCOUNT_ONLY.fullmatch(text.strip()) or re.fullmatch(r'(?:show )?(?:balance|schedule|status|due date)[?.!]*',text.strip(),re.I)):
+                elif local and local.tool in self.assistant.reads and (DOMAIN.search(text) or (prior and (prior.get('recent_read_tools') or prior.get('policy_topics')) and FOLLOWUP.search(normalize_read(text))) or ACCOUNT_ONLY.fullmatch(text.strip()) or re.fullmatch(r'(?:show )?(?:balance|schedule|status|due date)[?.!]*',text.strip(),re.I)):
                     route=Route(local.tool,local.args,'account_read')
                 elif local and local.tool in self.assistant.reads: route=Route(None,{},'clarification',FALLBACK)
                 elif local: route=local
-                elif not DOMAIN.search(text) and not (prior and (prior.get('recent_read_tools') or prior.get('policy_topics')) and FOLLOWUP.search(text.strip())) and not self.router.intent.predict(text,workflow) and self.assistant.settings.ai_mode!='hybrid':
-                    route=Route(None,{},'clarification','I can help with loan and credit card servicing, but that question is outside my scope. What would you like to know about your account?')
+                elif not DOMAIN.search(text) and not (prior and (prior.get('recent_read_tools') or prior.get('policy_topics')) and FOLLOWUP.search(normalize_read(text))) and not self.router.intent.predict(text,workflow) and self.assistant.settings.ai_mode!='hybrid':
+                    route=Route(None,{},'clarification',contextual_clarification(prior,workflow))
                 elif self.assistant.settings.ai_mode=='advanced':
                     plan,evidence,advanced_metrics,source=await self.assistant.plan(text,workflow,prior)
                     route=Route(None,{},source,'') if plan is not None else Route(None,{},'clarification',FALLBACK)
@@ -265,7 +275,7 @@ class Engine:
                     value=tool.prepare(c,ctx,route.args)
                     if tool.is_action:
                         pid=uuid4().hex; expires=time.time()+300
-                        c.execute('INSERT INTO proposals(id,customer_id,session_id,tool,payload,summary,expires) VALUES(?,?,?,?,?,?,?)',(pid,ctx['cid'],ctx['sid'],tool.name,json.dumps(value['payload']),value['summary'],expires))
+                        c.execute('INSERT INTO proposals(id,customer_id,session_id,tool,payload,summary,expires) VALUES(?,?,?,?,?,?,?)',(pid,ctx['cid'],ctx['sid'],tool.name,json.dumps({**value['payload'], '_conversation_id': ctx.get('conversation_id')}),value['summary'],expires))
                         self.store.audit(c,ctx,trace,'proposal_created',{'tool':tool.name,'proposal':pid})
                         result=self.base(trace,tool.workflow,route.source,tool.name,'confirmation_required',value['summary']+' Please confirm or cancel. No action has been executed.',started,route_ms,ms(t),proposal={'id':pid,'summary':value['summary'],'expires_at':expires})
                     else:
@@ -297,8 +307,19 @@ class Engine:
             tool=None; workflow='loan'; t=time.perf_counter()
             try:
                 p=self.store.pending(c,ctx,pid)
-                if ctx.get('conversation_id') and not c.execute('SELECT 1 FROM conversation_turns WHERE conversation_id=? AND session_id=? AND proposal_id=?',(ctx['conversation_id'],ctx['sid'],pid)).fetchone():
-                    raise DomainError('This confirmation is not available in this conversation.')
+                payload = json.loads(p['payload'])
+                if '_conversation_id' in payload:
+                    owner = payload.pop('_conversation_id')
+                    if owner != ctx.get('conversation_id'):
+                        raise DomainError('This confirmation is not available in this conversation.')
+                else:
+                    # Pre-upgrade pending proposals cannot establish durable conversation
+                    # ownership after history pruning. Require a fresh proposal.
+                    if p['state'] == 'pending':
+                        raise DomainError('Please prepare a new confirmation after the application update.')
+                    legacy = c.execute('SELECT conversation_id FROM conversation_turns WHERE session_id=? AND proposal_id=?', (ctx['sid'],pid)).fetchone()
+                    if (legacy['conversation_id'] if legacy else None) != ctx.get('conversation_id'):
+                        raise DomainError('This confirmation is not available in this conversation.')
                 tool=self.tools[p['tool']]; workflow=tool.workflow
                 if p['state']=='executed':
                     value=json.loads(p['result']); status='already_executed'; message='Already completed. '+value['text']; data=value.get('data',{})
@@ -313,7 +334,7 @@ class Engine:
                     # Savepoint prevents partially applied domain writes on business rejection.
                     c.execute('SAVEPOINT action')
                     try:
-                        value=tool.execute(c,ctx,json.loads(p['payload']),pid)
+                        value=tool.execute(c,ctx,payload,pid)
                         c.execute("UPDATE proposals SET state='executed',result=? WHERE id=?",(json.dumps(value),pid))
                         self.store.audit(c,ctx,trace,'action_executed',{'tool':tool.name,'proposal':pid,'reference':value.get('data',{}).get('reference')})
                         c.execute('RELEASE action'); status='executed'; message=value['text']; data=value.get('data',{})

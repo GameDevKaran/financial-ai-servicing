@@ -171,3 +171,37 @@ def test_read_only_dialogue_repairs_and_cancelled_action(tmp_path,channel):
 def test_local_learned_classifier(servicing_client):
     login_customer(servicing_client); result=post_chat(servicing_client,'remaining debt').json(); assert result['tool']=='loan.balance'; assert result['source']=='local_classifier'
     assert IntentClassifier().predict('quantum physics', 'loan') is None
+
+
+def test_read_followups_share_context_across_channels_and_isolate_conversations(signed_in_client):
+    cid = new_conversation(signed_in_client)
+    ask = lambda q, channel='voice': conversation_chat(signed_in_client, cid, q, channel)
+    assert ask('What is my loan balance?', 'text')['tool'] == 'loan.balance'
+    assert ask('Okay, how many are left?')['tool'] == 'loan.schedule'
+    assert ask('And the date?')['tool'] == 'loan.due'
+    due = ask('What is that amount?', 'text')
+    assert due['tool'] == 'loan.due' and due['data']['next_due']['amount'] == 1250000
+    assert due['metrics']['provider_invoked'] is False
+    other = new_conversation(signed_in_client)
+    isolated = conversation_chat(signed_in_client, other, 'What is that amount?', 'voice')
+    assert not isolated.get('data') and not isolated.get('proposal')
+    assert 'outside my scope' not in isolated['text']
+    assert not conversation_chat(signed_in_client, other, 'Pay it.', 'voice').get('proposal')
+    # An unclear intervening turn cannot grant payment authority.
+    unclear = ask('Could you elaborate on that?')
+    assert not unclear.get('proposal') and 'outside my scope' not in unclear['text']
+    assert not ask('Pay it.').get('proposal')
+
+
+def test_policy_recap_uses_current_evidence_not_older_account_read(signed_in_client):
+    cid = new_conversation(signed_in_client)
+    ask = lambda q: conversation_chat(signed_in_client, cid, q, 'voice')
+    assert ask('What is my loan balance?')['tool'] == 'loan.balance'
+    initial = ask('What is the foreclosure policy?')
+    assert initial['citations'][0]['id'] == 'LOAN-01:p3'
+    recap = ask('Could you repeat that?')
+    assert recap['citations'][0]['id'] == 'LOAN-01:p3'
+    assert not recap.get('data') and not recap.get('proposal')
+    # A new explicit question must not inherit a previous policy as its answer.
+    next_read = ask('Repeat my loan balance')
+    assert next_read['tool'] == 'loan.balance' and not next_read.get('citations')

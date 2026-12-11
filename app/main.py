@@ -60,7 +60,10 @@ def create_app(settings=None):
         await engine.assistant.provider.start()
         try:
             active=await run_in_threadpool(current_engine)
-            if active.assistant.index.remote and not await run_in_threadpool(active.assistant.index.remote.ready): raise RuntimeError("Run policy ingestion first")
+            # Compose gates initial ingestion. A later vector outage must not
+            # prevent a restart from serving the validated local corpus.
+            if active.assistant.index.quarantined or not active.assistant.index.chunks:
+                raise RuntimeError('Active policy corpus unavailable')
             yield
         finally:
             await engine.assistant.provider.close()
@@ -82,7 +85,7 @@ def create_app(settings=None):
         path=request.url.path
         peer=request.client.host if request.client else 'unknown'
         try:
-            if path.startswith('/api/') and path != '/api/health':
+            if path.startswith('/api/') and path not in ('/api/health', '/api/live', '/api/ready'):
                 await run_in_threadpool(admit,store,'api_ip',peer)
             if path == '/api/login':
                 await run_in_threadpool(admit,store,'login_ip',peer)
@@ -140,14 +143,61 @@ def create_app(settings=None):
     def diagnostics(headers):
         return valid_key(settings.operator_password, headers.get('x-operator-key', ''))
 
+    def readiness():
+        # The customer data store and validated local knowledge are essential.
+        # Do not contact optional network dependencies in the readiness probe.
+        with store.db() as c:
+            c.execute('SELECT 1').fetchone()
+        active = current_engine()
+        index = active.assistant.index
+        if index.quarantined or not index.chunks:
+            raise RuntimeError('Active policy corpus unavailable')
+        return active
+
     def health_details():
-        engine=current_engine()
-        with store.db() as c: c.execute('SELECT 1').fetchone()
-        if engine.assistant.index.remote and not engine.assistant.index.remote.ready(): raise HTTPException(503,'Vector index unavailable')
-        if engine.assistant.index.shared:
-            try: engine.assistant.index.shared.client.ping()
-            except Exception: raise HTTPException(503,'Shared cache unavailable')
-        return {'storage':'postgresql' if settings.database_url else 'sqlite','vector_store':'qdrant' if settings.qdrant_url else 'memory','cache':'redis' if settings.redis_url else 'memory','status':'ok','mode':settings.ai_mode,'simulation':True,'model':settings.ai_model if settings.ai_mode=='advanced' else None,'audio_provider':bool(engine.assistant.provider.audio_key),'streaming_audio':bool(engine.assistant.provider.gemini and engine.assistant.provider.audio_key),'corpus_pages':len({(c.document,c.page) for c in engine.assistant.index.chunks}),'corpus_version':engine.assistant.index.version,'corpus_chunks':len(engine.assistant.index.chunks),'quarantined_pages':len(engine.assistant.index.quarantined)}
+        active = readiness()
+        index = active.assistant.index
+        dependencies = {'database': 'available', 'local_knowledge': 'available',
+                        'vector': 'local', 'cache': 'local'}
+        if index.remote:
+            try:
+                dependencies['vector'] = 'available' if index.remote.ready() else 'degraded'
+            except Exception:
+                dependencies['vector'] = 'degraded'
+        if index.shared:
+            try:
+                dependencies['cache'] = 'available' if index.shared.client.ping() else 'degraded'
+            except Exception:
+                dependencies['cache'] = 'degraded'
+        # Configuration is not a live model probe. Avoid inference charges on health checks.
+        provider = active.assistant.provider
+        dependencies['inference'] = 'configured_not_probed' if settings.ai_api_key else 'not_configured'
+        return {
+            'storage': 'postgresql' if settings.database_url else 'sqlite',
+            'vector_store': 'qdrant' if settings.qdrant_url else 'memory',
+            'cache': 'redis' if settings.redis_url else 'memory',
+            'status': 'degraded' if 'degraded' in dependencies.values() else 'ok',
+            'dependencies': dependencies, 'mode': settings.ai_mode, 'simulation': True,
+            'model': settings.ai_model if settings.ai_mode == 'advanced' else None,
+            'audio_provider': bool(provider.audio_key),
+            'streaming_audio': bool(provider.gemini and provider.audio_key),
+            'corpus_pages': len({(c.document, c.page) for c in index.chunks}),
+            'corpus_version': index.version, 'policy_version': index.policy_version,
+            'corpus_chunks': len(index.chunks), 'quarantined_pages': len(index.quarantined),
+        }
+
+    @app.get('/api/live', include_in_schema=False)
+    def live():
+        return {'status': 'alive'}
+
+    @app.get('/api/ready', include_in_schema=False)
+    def ready():
+        try:
+            readiness()
+        except Exception:
+            raise HTTPException(503, 'Essential servicing dependencies unavailable') from None
+        return {'status': 'ready'}
+
     @app.get('/api/health')
     def health(request: Request):
         try:
@@ -296,7 +346,7 @@ def create_app(settings=None):
     def policy(document:str,request:Request,version:str | None = None):
         auth(request)
         engine=current_engine()
-        if version is not None and version != engine.assistant.index.version:
+        if version is not None and version != engine.assistant.index.policy_version:
             raise HTTPException(409, 'This policy reference belongs to a previous release. Ask your question again.')
         if document not in {c.document for c in engine.assistant.index.chunks}: raise HTTPException(404,'Policy not found')
         index=engine.assistant.index
@@ -329,7 +379,7 @@ def create_app(settings=None):
         t=time.perf_counter()
         try:
             result=json.loads(row['response']); active=current_engine().assistant.index
-            answers=active.catalog['approved_excerpts'] if result.get('metrics',{}).get('corpus_version')==active.version else {}
+            answers=active.catalog['approved_excerpts'] if result.get('metrics',{}).get('policy_version')==active.policy_version else {}
             audio=provider.speak(hosted_speech_text(result,answers))
         except Exception: raise HTTPException(502,'Speech provider unavailable')
         auth(request)
@@ -343,7 +393,7 @@ def create_app(settings=None):
                 row=c.execute('SELECT response FROM turns WHERE session_id=? AND request_id=?',(ctx['sid'],str(request_id))).fetchone()
             if not row: return None
             result=json.loads(row['response']); active=current_engine().assistant.index
-            answers=active.catalog['approved_excerpts'] if result.get('metrics',{}).get('corpus_version')==active.version else {}
+            answers=active.catalog['approved_excerpts'] if result.get('metrics',{}).get('policy_version')==active.policy_version else {}
             return hosted_speech_text(result,answers)
         text=await run_in_threadpool(get_turn)
         if not text: raise HTTPException(404,'Turn not found')
@@ -360,6 +410,8 @@ def create_app(settings=None):
     def decide(body:Decision,request:Request):
         ctx=auth(request); admit(store,'decision',ctx['cid'])
         if body.conversation_id: ctx['conversation_id']=body.conversation_id
+        # Decisions are independent of knowledge releases: execute the stored,
+        # authorized proposal even if knowledge publication is unavailable.
         result = engine.decide(ctx,str(body.request_id),body.proposal_id,body.decision)
         return result if diagnostics(request.headers) else customer_result(result)
     @app.websocket('/ws/live-transcription')

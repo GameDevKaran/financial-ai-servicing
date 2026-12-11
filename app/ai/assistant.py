@@ -11,6 +11,7 @@ from app.core.config import ROOT
 from app.infrastructure.store import DomainError
 from app.infrastructure.answer_cache import PublicAnswerCache
 from app.ai.conversation import DOMAIN, FOLLOWUP, HARDSHIP, FALLBACK, topic_hint
+from app.ai.dialogue_state import normalize_read
 from app.retrieval.contacts import support_message
 POLICY=re.compile(r'\b(policy|policies|foreclos\w*|hardship|deferr\w*|restructur\w*|missed|arrears|grace|waiv\w*|stolen|fraud|disput\w*|settlement|early repay\w*|partial payment|allocat\w*|complaint|authorized transaction|authorisation|authorization|reconciliation|restructuring)\b',re.I)
 ACCOUNT_ONLY=re.compile(r"^(?:what is|what's|when is|when's|show me|show|check) (?:my |the )?(?:next (?:emi|instal+ment|payment)(?: amount| due date)?|(?:outstanding )?(?:loan|card|credit card) balance|available credit|credit limit|repayment schedule|card status)\s*[?.!]*$",re.I)
@@ -36,17 +37,24 @@ class Assistant:
         if self.settings.ai_mode=='advanced' and self.is_policy_question(text):
             return await self.answers.resolve(text,workflow,prior,self._plan)
         return await self._plan(text,workflow,prior)
-    async def _plan(self,text,workflow,prior):
+    async def _plan(self,text,workflow,prior,*,policy_recap=False):
         t=time.perf_counter(); policy=self.is_policy_question(text); evidence=[]; retrieval='not_requested'; hit=False; diagnostics={}
         extra=topic_vocabulary(self.index.catalog['topics']); query=project_query(text,extra)
+        if policy_recap and prior and prior.get('policy_topics'):
+            # Re-ground the explicit recap in the current policy topic. No raw
+            # history or previously generated answer is replayed to the model.
+            query = project_query('explain ' + prior['policy_topics'][0], extra)
         if not query:
             return None,[],{'privacy_gate':'blocked'},'local_fallback'
         # History is only used for a genuine referential turn. Do not retrieve
         # documents for an ordinary account read or unrelated message.
-        if not FOLLOWUP.search(text.strip()) or DOMAIN.search(text) and not re.match(r'^(?:so|what if|will you definitely)\b',text.strip(),re.I):
+        normalized = normalize_read(text)
+        if not policy_recap and (not FOLLOWUP.search(normalized) or DOMAIN.search(text) and not re.match(r'^(?:so|what if|will you definitely)\b',normalized,re.I)):
             prior=None
-        if prior and prior.get('policy_topics') and FOLLOWUP.search(text.strip()) and not policy:
-            query=query+' '+ ' '.join(prior['policy_topics'][:1]); policy=True
+        if prior and prior.get('policy_topics') and (policy_recap or FOLLOWUP.search(normalized)) and not policy:
+            if not policy_recap:
+                query=query+' '+ ' '.join(prior['policy_topics'][:1])
+            policy=True
         if policy:
             # Query expansion for recognized servicing terminology, not generated financial facts.
             if HARDSHIP.search(text): query+=' hardship assistance restructuring'
@@ -56,6 +64,9 @@ class Assistant:
             hint=topic_hint(text)
             if hint and hint not in query: query+=' '+hint
             evidence,retrieval,hit=await run_in_threadpool(self.index.search,query,diagnostics=diagnostics)
+            if policy_recap and prior:
+                expected_topics = set(prior.get('policy_topics', ()))
+                evidence = [item for item in evidence if self.index.catalog['topics'].get(item['id']) in expected_topics]
             # On non-cached, high-precision policy questions discard clearly
             # unrelated candidates if a relevant published topic is recognized.
             # Exact public cache requests retain their independent topic guard.

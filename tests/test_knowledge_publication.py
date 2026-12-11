@@ -17,7 +17,7 @@ from app.main import create_app
 from app.retrieval.publication import KnowledgePublication
 from app.retrieval.catalog import CATALOG
 
-KEY = 'isolated-operator-test-key-12345'
+KEY = uuid4().hex
 AUTH = ('operator', KEY)
 HEADERS = {'Origin':'http://testserver'}
 
@@ -34,6 +34,7 @@ def test_publication_lifecycle_and_cross_worker_visibility(tmp_path):
         assert c.post('/ops/knowledge/remove',json={'expected':'bundled','name':'LOAN-01.pdf'},headers=HEADERS).status_code==401
         assert c.post('/ops/knowledge/remove',auth=AUTH,json={'expected':'bundled','name':'LOAN-01.pdf'}).status_code==403
         old=second.current().assistant.index.version
+        old_policy=second.current().assistant.index.policy_version
         def post(action,**body):
             return c.post('/ops/knowledge/'+action,auth=AUTH,headers=HEADERS,json=body)
         # Replace a PDF with a different existing public fixture and remove old page metadata.
@@ -54,8 +55,8 @@ def test_publication_lifecycle_and_cross_worker_visibility(tmp_path):
         assert response.status_code==200,response.text
         release=response.json()['revision']; index=second.current().assistant.index
         assert index.version!=old and index.catalog['documents'].get('NEW-01.pdf')
-        assert c.get('/api/policy/NEW-01?version='+index.version).status_code==200
-        assert c.get('/api/policy/LOAN-01?version='+old).status_code==409
+        assert c.get('/api/policy/NEW-01?version='+index.policy_version).status_code==200
+        assert c.get('/api/policy/LOAN-01?version='+old_policy).status_code==409
         assert c.get('/ops/',auth=AUTH).text.count('NEW-01.pdf')==1
         # A separate engine on the same volume observes the active release.
         assert KnowledgePublication(root,app.state.engine,settings).current().assistant.index.version==index.version
@@ -99,11 +100,13 @@ def test_replace_remove_and_metadata_cache_namespace(tmp_path):
     assert manager.current().assistant.index.catalog['documents']['LOAN-01.pdf']==CATALOG['documents']['LOAN-02.pdf']
     old_index=manager.current().assistant.index.version
     old_cache=manager.current().assistant.answers.version
+    old_policy=manager.current().assistant.index.policy_version
     draft=manager.stage(revision,'edit',None)
     cat=manager.preview(manager.state())['catalog']; cat['topics']['LOAN-01:p1']='missed instalment'
     revision=manager.publish(draft,True,cat['topics'],cat['approved_excerpts'])
     assert manager.current().assistant.index.version==old_index
     assert manager.current().assistant.answers.version!=old_cache
+    assert manager.current().assistant.index.policy_version!=old_policy
     draft=manager.stage(revision,'remove','LOAN-01.pdf')
     cat=manager.preview(manager.state())['catalog']
     manager.publish(draft,True,cat['topics'],cat['approved_excerpts'])
@@ -124,12 +127,14 @@ def test_service_messages_publish_and_rollback(tmp_path):
         original = chat('hello')['text']
         before = other.current().assistant
         original_vector, original_cache = before.index.version, before.answers.version
+        original_policy = before.index.policy_version
         assert 'Edit service messages' in client.get('/ops/knowledge', auth=AUTH).text
-        assert 'data-phrases' in client.get('/ops/knowledge?section=messages', auth=AUTH).text
+        editor = client.get('/ops/knowledge?section=messages', auth=AUTH).text
+        assert 'data-phrases' in editor and 'Supported conversational vocabulary' in editor
         assert other.state()['draft'] is None
         catalog = other.catalog(other.directory('bundled'))
         catalog['conversation'][0]['reply'] = 'Welcome. What can I help you with today?'
-        catalog['conversation'][0]['phrases'].append('hello there')
+        catalog['conversation'][0]['phrases'].extend(['hello there', 'Yo'])
         body = dict(expected='bundled', conversation=catalog['conversation'])
         assert chat('hello')['text'] == original
         assert client.post('/ops/knowledge/messages', headers=HEADERS, json=body).status_code == 401
@@ -139,8 +144,10 @@ def test_service_messages_publish_and_rollback(tmp_path):
         assert result.status_code == 200, result.text
         revision = result.json()['revision']
         assert chat('hello there')['text'] == catalog['conversation'][0]['reply']
+        assert chat('YO!')['text'] == catalog['conversation'][0]['reply']
         assert other.current().assistant.index.version == original_vector
         assert other.current().assistant.answers.version == original_cache
+        assert other.current().assistant.index.policy_version == original_policy
         assert other.current().router.messages['hello there'][1] == catalog['conversation'][0]['reply']
         assert chat('What is my loan balance?')['data']['balance'] == 7500000
         assert change('rollback', expected=revision, revision='bundled').status_code == 200
@@ -160,6 +167,9 @@ def test_service_messages_reject_unsafe_and_conflicting_edits(tmp_path):
             messages[0][field] = value
             response = client.post('/ops/knowledge/messages', auth=AUTH, headers=HEADERS, json={'expected':'bundled','conversation':messages})
             assert response.status_code == 400, (field,value,response.text)
+            if field == 'phrases':
+                expected_error = 'unsupported conversational word' if value == ['pay my loan'] else 'duplicate alias'
+                assert expected_error in response.json()['detail']
             assert manager.state()['active'] == 'bundled' and manager.state()['draft'] == draft
 
 
@@ -494,3 +504,23 @@ def test_contact_absence_does_not_fabricate_an_address(tmp_path):
     assert registry(manager.current().assistant.index)=={}
     message=support_message(manager.current().assistant.index,'fraud support')
     assert '@' not in message and 'No verified support address' in message
+
+
+def test_metadata_only_policy_revision_invalidates_old_citation(tmp_path):
+    settings=Settings(tmp_path/'db', knowledge_release_path=str(tmp_path/'releases'), operator_password=KEY)
+    app=create_app(settings)
+    manager=KnowledgePublication(tmp_path/'releases',app.state.engine,settings)
+    with TestClient(app) as client:
+        assert client.post('/api/login',json={'customer_id':'CUST-1001','pin':'2468'}).status_code==200
+        before=manager.current().assistant.index
+        old=before.policy_version
+        draft=manager.stage('bundled','edit',None)
+        catalog=manager.preview(manager.state())['catalog']
+        catalog['topics']['LOAN-01:p1']+=' assistance'
+        revision=manager.publish(draft,True,catalog['topics'],catalog['approved_excerpts'])
+        after=manager.current().assistant.index
+        assert before.version==after.version and old!=after.policy_version
+        assert client.get('/api/policy/LOAN-01?version='+old).status_code==409
+        assert client.get('/api/policy/LOAN-01?version='+after.policy_version).status_code==200
+        manager.rollback(revision,'bundled')
+        assert client.get('/api/policy/LOAN-01?version='+old).status_code==200

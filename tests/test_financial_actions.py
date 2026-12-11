@@ -113,3 +113,34 @@ def test_revoked_context_cannot_execute(servicing_client):
     p=post_chat(servicing_client,'Pay 1000').json()['proposal']['id']; store.logout(ctx['sid'])
     with pytest.raises(SessionExpired): servicing_client.app.state.engine.decide(ctx,str(uuid4()),p,'confirm')
     with store.db() as c: assert c.execute('SELECT count(*) FROM payments').fetchone()[0]==0
+
+
+def test_conversation_binding_cannot_be_omitted_or_pruned(signed_in_client):
+    from tests.support import new_conversation, conversation_chat, balance
+    cid = new_conversation(signed_in_client)
+    result = conversation_chat(signed_in_client, cid, 'Pay 1000')
+    pid = result['proposal']['id']
+    before = balance(signed_in_client)
+    def decision(conversation=None):
+        body = {'request_id':str(uuid4()), 'proposal_id':pid, 'decision':'confirm'}
+        if conversation is not None: body['conversation_id']=conversation
+        return signed_in_client.post('/api/decision', json=body).json()
+    assert decision()['status']=='rejected'
+    with signed_in_client.app.state.store.db(True) as c:
+        c.execute('DELETE FROM conversation_turns WHERE proposal_id=?', (pid,))
+    assert decision()['status']=='rejected'
+    assert balance(signed_in_client)==before
+    assert decision(cid)['status']=='executed'
+    assert balance(signed_in_client)==before-100000
+
+
+def test_omitting_conversation_cannot_reuse_contextual_payment(signed_in_client):
+    from tests.support import new_conversation, conversation_chat, send_json
+    cid = new_conversation(signed_in_client)
+    assert conversation_chat(signed_in_client, cid, 'When is my next EMI?')['tool']=='loan.due'
+    assert not send_json(signed_in_client, 'Pay it.').get('proposal')
+    with signed_in_client.app.state.store.db(True) as c:
+        c.execute('DELETE FROM conversation_turns WHERE conversation_id=?', (cid,))
+    assert not send_json(signed_in_client, 'Pay it.').get('proposal')
+    assert send_json(signed_in_client, 'When is my next EMI?')['tool']=='loan.due'
+    assert send_json(signed_in_client, 'Pay it.')['status']=='confirmation_required'

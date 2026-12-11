@@ -43,7 +43,7 @@ def test_operator_boundary_and_customer_response(tmp_path):
         assert full['trace_id'] in dashboard.text
         assert dashboard.headers['cache-control'] == 'no-store'
         assert c.get('/api/policy/LOAN-01?version=old-release').status_code == 409
-        assert c.get('/api/policy/LOAN-01?version='+app.state.engine.assistant.index.version).status_code == 200
+        assert c.get('/api/policy/LOAN-01?version='+app.state.engine.assistant.index.policy_version).status_code == 200
 
 
 def test_operator_disabled_without_key(tmp_path):
@@ -91,3 +91,29 @@ def test_javascript_mime(planner_client):
     import mimetypes
     mimetypes.add_type('text/plain','.js')
     assert planner_client.get('/static/app.js').headers['content-type']=='application/javascript'
+
+
+def test_optional_dependency_outage_keeps_core_servicing_ready(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    app = create_app(Settings(tmp_path/'test.db', operator_password=KEY))
+    with TestClient(app) as c:
+        index = app.state.engine.assistant.index
+        def unavailable(*args, **kwargs):
+            raise RuntimeError('simulated dependency failure')
+        remote = SimpleNamespace(ready=unavailable, client=SimpleNamespace(close=lambda: None))
+        shared = SimpleNamespace(client=SimpleNamespace(ping=unavailable, close=lambda: None))
+        monkeypatch.setattr(index, 'remote', remote)
+        monkeypatch.setattr(index, 'shared', shared)
+        assert c.get('/api/live').json() == {'status':'alive'}
+        assert c.get('/api/ready').json() == {'status':'ready'}
+        h = c.get('/api/health', headers={'X-Operator-Key':KEY}).json()
+        assert h['status']=='degraded'
+        assert h['dependencies']['vector']==h['dependencies']['cache']=='degraded'
+        assert 'dependencies' not in c.get('/api/health').json()
+        assert c.post('/api/login', json={'customer_id':'CUST-1001','pin':'2468'}).status_code==200
+        r=c.post('/api/chat',json={'request_id':str(uuid4()),'text':'What is my loan balance?'})
+        assert r.json()['data']['balance']==7500000
+        monkeypatch.setattr(app.state.store, 'db', unavailable)
+        assert c.get('/api/live').status_code==200
+        assert c.get('/api/ready').status_code==503
+        assert c.get('/api/health').status_code==503

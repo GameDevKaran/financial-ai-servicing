@@ -1,6 +1,7 @@
 """Read-only dialogue repair. Action authorization remains in the financial router."""
 import re
 from app.retrieval.catalog import canonical
+from app.ai.conversation import DOMAIN
 
 FILLER = re.compile(r'^(?:(?:okay|ok|all right|alright|well|sorry|great|thanks|wait)[, ]+)+', re.I)
 REPEAT = re.compile(r"\b(?:repeat|rephrase|say (?:it|that) again|didn.t (?:get|understand)|what (?:were|was) you (?:telling|saying)|what did you say|(?:previous|last) (?:answer|response))\b", re.I)
@@ -44,6 +45,13 @@ def repair_intent(text, prior):
         return 'combined',None
     if re.search(r'\b(?:add|sum|total)\b',q) and re.search(r'\boutstanding\b',q) and re.search(r'\bcredit limit\b',q): return 'card_math',None
     if REPEAT.search(q) or re.fullmatch(r'(?:what|huh|pardon|come again)',q):
+        # A new explicit domain question must not be replaced with a stale recap.
+        if DOMAIN.search(q):
+            return None
+        if prior.get('policy_topics') and not prior.get('recent_read_tools'):
+            if len(prior['policy_topics']) == 1:
+                return 'policy_recap', None
+            return 'clarify', 'Which of the policies we discussed would you like me to explain again?'
         reads=prior.get('recent_read_tools') or prior.get('recap_reads') or []
         if reads: return 'recap',reads
         return 'clarify','Sorry, I wasn’t clear. Which loan or credit card detail would you like me to repeat?'

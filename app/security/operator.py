@@ -26,7 +26,7 @@ def customer_result(result: dict) -> dict:
     public = {k: result[k] for k in keys if k in result}
     if public.get('citations'):
         # Never label an older persisted response as belonging to a new policy release.
-        public['policy_version'] = result.get('metrics', {}).get('corpus_version')
+        public['policy_version'] = result.get('metrics', {}).get('policy_version') or 'previous-policy'
         public['citations'] = [{k: item[k] for k in ('id', 'document', 'page') if k in item}
                                for item in public['citations']]
     return public

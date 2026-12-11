@@ -4,7 +4,7 @@ from app.retrieval.catalog import canonical
 from app.retrieval.contacts import role_for
 
 SUPPORT = 'Please contact your lender through its official servicing channels.'
-FALLBACK = 'I’m not sure I understood. Could you tell me whether this concerns your loan, credit card or a servicing request?'
+FALLBACK = 'Could you say that another way? I want to make sure I check the right information.'
 CRISIS = ('I’m sorry you’re going through this. Your safety matters more than any loan payment. '
           'If you might hurt yourself now, contact local emergency services or go to the nearest emergency department. '
           'If possible, stay with someone you trust and tell them what is happening. '
@@ -57,14 +57,43 @@ def service_reply(text, configured, prior=None, support=SUPPORT):
     return None
 
 
+READ_LABELS = {
+    'loan.balance': 'outstanding loan balance', 'loan.due': 'next instalment',
+    'loan.schedule': 'repayment schedule', 'card.balance': 'card balance or available credit',
+    'card.status': 'card status',
+}
+
+
+def contextual_clarification(prior, workflow):
+    """Use only scoped semantic labels, never historical financial values."""
+    prior = prior or {}
+    reads = prior.get('recent_read_tools', [])
+    if len(reads) == 1 and reads[0] in READ_LABELS:
+        return f'Are you asking about the {READ_LABELS[reads[0]]} we just discussed, or something else?'
+    if prior.get('policy_topics'):
+        return 'Do you mean the policy we were discussing, or a different servicing question?'
+    return 'Could you say that another way? I can check your next instalment or loan balance.' if workflow == 'loan' else 'Could you say that another way? I can check your card balance, available credit or card status.'
+
+
 def context_read(text, workflow, prior):
-    q=canonical(text)
-    recent=(prior or {}).get('recent_read_tools',[])
-    if re.fullmatch(r'(?:and )?(?:how much (?:is|was) (?:that|it)(?: again)?|how much again|and now|now|what about now)',q) and len(recent)==1:
-        return recent[0]
-    if re.fullmatch(r'(?:can you )?show (?:me )?(?:the )?(?:complete |full )?breakdown',q) and workflow=='loan' and recent:
-        return 'loan.schedule'
-    if re.fullmatch(r'is it (?:currently )?usable',q) and workflow=='card': return 'card.status'
+    from app.ai.dialogue_state import normalize_read
+    q = canonical(normalize_read(text))
+    recent = [name for name in (prior or {}).get('recent_read_tools', [])
+              if name.startswith(workflow + '.')]
+    # Slot references resolve only against the current conversation's latest
+    # relevant account read. They never create a proposal or reuse old amounts.
+    if len(recent) == 1:
+        if re.fullmatch(r'(?:and )?(?:now|what about now|what is it now)', q):
+            return recent[0]
+        if recent[0] in {'loan.balance', 'loan.due', 'card.balance'} and re.fullmatch(r'(?:and )?(?:how much (?:is|was) (?:that|it)(?: again)?|how much again|what(?: is| was) (?:that|the) amount)', q):
+            return recent[0]
+    if workflow == 'loan' and recent:
+        if re.fullmatch(r'(?:and )?(?:when(?: is| was) (?:it|that) due|when do i (?:need|have) to pay (?:it|that)|(?:what is )?(?:the )?due date|the date|when exactly)', q):
+            return 'loan.due'
+        if re.fullmatch(r'(?:and )?(?:(?:can you )?show (?:me )?(?:the )?(?:complete |full )?breakdown|how many (?:are )?(?:left|remaining)|how many more|(?:the )?schedule)', q):
+            return 'loan.schedule'
+    if re.fullmatch(r'is it (?:currently )?usable', q) and workflow == 'card':
+        return 'card.status'
     return None
 
 # High-precision public-topic aliases. These select a retrieval topic, never

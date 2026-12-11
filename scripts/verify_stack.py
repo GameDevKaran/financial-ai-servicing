@@ -48,6 +48,8 @@ def verify(args):
         def health():
             r=a.get('/api/health'); r.raise_for_status(); h=r.json()
             require((h['storage'],h['vector_store'],h['cache'])==('postgresql','qdrant','redis'),'Compose infrastructure not active')
+            require(h['status']=='ok' and h['dependencies']['vector']=='available' and h['dependencies']['cache']=='available','Compose infrastructure degraded')
+            require(a.get('/api/live').status_code==200 and a.get('/api/ready').status_code==200,'Health probes failed')
             return h
         check('infrastructure',health)
         def isolation():

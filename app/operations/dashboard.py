@@ -19,8 +19,9 @@ def render_dashboard(health: dict, store, catalog, publication=None) -> str:
         return value if isinstance(value, str) and value in allowed else '—'
 
     labels = ('storage', 'vector_store', 'cache', 'status', 'mode', 'model',
-              'corpus_version', 'corpus_pages', 'corpus_chunks', 'quarantined_pages')
+              'corpus_version', 'policy_version', 'corpus_pages', 'corpus_chunks', 'quarantined_pages')
     systems = ''.join(row(k.replace('_', ' ').title(), health.get(k, 'Unavailable')) for k in labels)
+    systems += ''.join(row('Dependency: ' + name, status) for name, status in health.get('dependencies', {}).items())
     documents = ''.join(row(name, digest[:16], 'Approved in release')
                         for name, digest in sorted(catalog['documents'].items()))
     recent = []

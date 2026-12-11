@@ -72,6 +72,12 @@ class PolicyIndex:
                     if j+42>=len(words): break
         self.version=h.hexdigest()[:16]; self.counts=[Counter(tokens(c.text)) for c in self.chunks]
         self.df=Counter(t for count in self.counts for t in count); self.avg=sum(map(lambda x:sum(x.values()),self.counts))/max(1,len(self.counts))
+        # Policy identity changes with reviewed metadata, not social messages.
+        # Vector identity remains tied to content and embedding configuration.
+        self.policy_version = fingerprint({
+            'contract': 'policy-reference-v1', 'corpus': self.version,
+            'topics': self.catalog['topics'], 'approved_excerpts': self.catalog['approved_excerpts'],
+        })
         self.remote=None; self.shared=None
         if qdrant_url:
             from app.infrastructure.services import VectorIndex

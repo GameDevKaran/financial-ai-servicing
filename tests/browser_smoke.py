@@ -52,6 +52,17 @@ def main():
                 # Synthetic recognition events only; no microphone or speech provider.
                 page.add_init_script("""() => {
                     window.__recognitionAttempts = 0;
+                    window.__spoken = [];
+                    Object.defineProperty(window, 'speechSynthesis', {value: {
+                        getVoices: () => [
+                            {name:'Cloud Natural', lang:'en-IN', localService:false},
+                            {name:'Local basic', lang:'en-IN', localService:true},
+                            {name:'Local Natural', lang:'en-IN', localService:true}
+                        ],
+                        addEventListener() {}, cancel() {},
+                        speak(u) { window.__spoken.push({text:u.text, voice:u.voice.name}); u.onstart?.(); }
+                    }});
+                    window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
                     window.SpeechRecognition = class {
                         start() { window.__recognitionAttempts++; window.__recognizer = this; this.onstart?.(); }
                         abort() { this.onend?.(); }
@@ -75,6 +86,13 @@ def main():
                 page.locator('#mic').click();page.wait_for_function('window.__recognitionAttempts === 1')
                 assert not page.locator('#prompt').is_visible() and not page.locator('#send').is_visible()
                 page.evaluate("window.__utter('What is my', false)");assert 'What is my' in page.locator('#interimText').inner_text()
+                assert page.evaluate("spokenText('Pay ₹2,000.05. EMI on 2026-12-18.')") == 'Pay 2000 rupees and 5 paise. E M I on 18 December 2026.'
+                page.evaluate("window.__utter('What is my loan balance?')");page.get_by_text('Your outstanding loan balance is',exact=False).last.wait_for()
+                page.wait_for_function('!document.getElementById("send").disabled')
+                assert page.evaluate("window.__spoken.at(-1).voice === 'Local Natural' && window.__spoken.at(-1).text.includes('75000 rupees')")
+                page.evaluate("window.__utter('And the date?')");page.get_by_text('Your next instalment is',exact=False).last.wait_for()
+                page.wait_for_function('!document.getElementById("send").disabled')
+                assert page.evaluate("performance.getEntriesByName('servicing.voice.setup').length === 1 && performance.getEntriesByName('servicing.voice.final-to-verified').length === 2")
                 page.evaluate("window.__utter('Pay ₹2,000.')");page.get_by_role('button',name='Confirm action').wait_for()
                 page.wait_for_function('!document.getElementById("send").disabled')
                 page.evaluate("window.__utter('Yes, go ahead.')");page.get_by_text('explicit Confirm button',exact=False).last.wait_for()
