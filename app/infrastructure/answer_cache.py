@@ -54,7 +54,7 @@ class PublicAnswerCache:
         self.shared = index.shared
         self.version = hashlib.sha256(json.dumps([
             'public-answer-v2', index.version, fingerprint({k:index.catalog[k] for k in ('documents','approved_excerpts','topics')}), index.remote.version if index.remote else '', settings.ai_mode,
-            settings.ai_base_url, settings.ai_model
+            settings.ai_base_url, settings.ai_model, settings.ranking_strategy
         ], separators=(',', ':')).encode()).hexdigest()[:32]
         self.pages = {}
         for c in index.chunks:

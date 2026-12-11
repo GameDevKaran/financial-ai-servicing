@@ -26,6 +26,11 @@ class Settings:
     redis_url: str = ""
     operator_password: str = ""
     knowledge_release_path: str = ""
+    ranking_strategy: str = "adaptive"
+
+    def __post_init__(self):
+        if self.ranking_strategy not in {"adaptive", "rrf"}:
+            raise ValueError("RAG_RANKING_STRATEGY must be adaptive or rrf")
 
     @classmethod
     def from_env(cls):
@@ -35,4 +40,5 @@ class Settings:
         return cls(path, os.getenv('AI_MODE','local'), os.getenv('AI_BASE_URL','https://api.openai.com/v1'),
                    os.getenv('AI_MODEL','gpt-4o-mini'), os.getenv('AI_API_KEY',''),
                    float(os.getenv('AI_TIMEOUT_SECONDS','4')), os.getenv('COOKIE_SECURE','false').lower()=='true',
-                   os.getenv('DATABASE_URL',''), os.getenv('QDRANT_URL',''), os.getenv('REDIS_URL',''), os.getenv('OPS_PASSWORD',''), os.getenv('KNOWLEDGE_RELEASE_PATH',''))
+                   os.getenv('DATABASE_URL',''), os.getenv('QDRANT_URL',''), os.getenv('REDIS_URL',''), os.getenv('OPS_PASSWORD',''), os.getenv('KNOWLEDGE_RELEASE_PATH',''),
+                   os.getenv('RAG_RANKING_STRATEGY','adaptive').strip().lower())

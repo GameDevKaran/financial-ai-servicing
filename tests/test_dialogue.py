@@ -205,3 +205,23 @@ def test_policy_recap_uses_current_evidence_not_older_account_read(signed_in_cli
     # A new explicit question must not inherit a previous policy as its answer.
     next_read = ask('Repeat my loan balance')
     assert next_read['tool'] == 'loan.balance' and not next_read.get('citations')
+
+
+@pytest.mark.parametrize('channel', ['text', 'voice'])
+def test_referential_variants_remain_scoped(signed_in_client, channel):
+    cid = new_conversation(signed_in_client)
+    ask = lambda q: conversation_chat(signed_in_client, cid, q, channel)
+    assert ask('What is my loan balance?')['tool'] == 'loan.balance'
+    assert ask("What's that amount?")['tool'] == 'loan.balance'
+    assert ask('How many payments remain?')['tool'] == 'loan.schedule'
+    assert ask('When will that be due?')['tool'] == 'loan.due'
+    assert ask('How much would that be?')['tool'] == 'loan.due'
+    # Explicit policy references retrieve current evidence rather than stale amounts.
+    assert ask('What is the foreclosure policy?')['citations'][0]['id'] == 'LOAN-01:p3'
+    followup = ask('Could you explain that?')
+    assert followup['citations'][0]['id'] == 'LOAN-01:p3'
+    assert not followup.get('proposal') and not followup.get('data')
+    other = new_conversation(signed_in_client)
+    ambiguous = conversation_chat(signed_in_client, other, 'Could you explain that?', channel)
+    assert not ambiguous.get('citations') and not ambiguous.get('proposal')
+    assert not conversation_chat(signed_in_client, other, 'Pay it.', channel).get('proposal')

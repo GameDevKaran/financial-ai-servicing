@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from app.core.config import ROOT, Settings
 from app.ai.model_provider import Provider
 from app.retrieval.knowledge import PolicyIndex
+from app.security.privacy import project_query, topic_vocabulary
 from app.main import create_app
 
 # Authored baseline questions, shared with the paraphrase comparison.
@@ -42,6 +43,23 @@ PARAPHRASES = [
  ('I am unhappy with the outcome and want a specialist to look at it.', 'SVC-01:p3'),
 ]
 
+# Additional authored evaluation cases, not used to tune the ranking weights.
+# They are a small labeled challenge set, not an independent blind benchmark.
+CHALLENGE = [
+    ('Which instalment receives the money when a repayment is smaller than the amount due?', 'LOAN-01:p1'),
+    ('What evidence shows a payment was recorded?', 'LOAN-01:p2'),
+    ('Can the remaining scheduled amount be used as the final early repayment quote?', 'LOAN-01:p3'),
+    ('Does an unpaid monthly instalment automatically get a waiver?', 'LOAN-02:p1'),
+    ('Can the lender change my repayment plan if my income is reduced?', 'LOAN-02:p2'),
+    ('The transfer reference exists but the outstanding amount is unchanged.', 'LOAN-02:p3'),
+    ('Do earlier card authorizations remain payable after a temporary freeze?', 'CARD-01:p1'),
+    ('How should I report a suspicious card transaction?', 'CARD-01:p2'),
+    ('Do pending authorizations affect the amount I can still spend?', 'CARD-01:p3'),
+    ('How do I obtain a servicing reference for a copy of a statement?', 'SVC-01:p1'),
+    ('May an authenticated customer see another borrower’s account information?', 'SVC-01:p2'),
+    ('How can a dissatisfied customer request further review?', 'SVC-01:p3'),
+]
+
 def elapsed(t): return round((time.perf_counter()-t)*1000, 3)
 def safe_error(exc):
     # Never serialize provider request headers, response bodies, or secrets.
@@ -73,26 +91,32 @@ def retrieval(provider):
     require(all(len(v)==len(vectors[0]) and all(math.isfinite(x) for x in v) for v in vectors),'Invalid embedding dimensions/values')
     index.vectors=vectors
     rows=[]
-    for split,cases in [('original',CASES),('paraphrases',PARAPHRASES)]:
+    for split,cases in [('original',CASES),('paraphrases',PARAPHRASES),('challenge',CHALLENGE)]:
         for q,target in cases:
-            t=time.perf_counter(); lex,_,_=baseline.search(q); lexical_ms=elapsed(t)
-            t=time.perf_counter(); v=provider.embed([q])[0]; embedding_ms=elapsed(t)
+            projected = project_query(q, topic_vocabulary(index.catalog['topics']))
+            require(bool(projected), 'Evaluation question lost all approved vocabulary')
+            # All four strategies see the same safe text. Previously dense was
+            # embedded from raw text while hybrid lexical scoring used projection.
+            t=time.perf_counter(); lex,_,_=baseline.search(projected); lexical_ms=elapsed(t)
+            t=time.perf_counter(); v=provider.embed([projected])[0]; embedding_ms=elapsed(t)
             t=time.perf_counter(); dense=rank_ids(index,[i for i,s in sorted(enumerate(index.cosine(v,x) for x in vectors),key=lambda p:-p[1]) if s>=.25][:12]); dense_ms=embedding_ms+elapsed(t)
             diagnostics={}
+            index.cache.clear()
+            baseline.cache.clear()
             t=time.perf_counter(); hybrid,mode,_=index.search(q,query_vector=v,diagnostics=diagnostics,ranking_strategy='rrf'); hybrid_ms=embedding_ms+elapsed(t)
             require(mode=='hybrid_rrf','Hybrid silently fell back to lexical retrieval: '+diagnostics.get('retrieval_error','unknown'))
             t=time.perf_counter(); adaptive,adaptive_mode,_=index.search(q,query_vector=v,diagnostics=diagnostics,ranking_strategy='adaptive'); adaptive_ms=embedding_ms+elapsed(t)
             require(adaptive_mode=='hybrid_rrf','Adaptive ranking fell back to lexical retrieval')
             t=time.perf_counter(); _,_,hit=index.search(q,ranking_strategy='adaptive'); warm_ms=elapsed(t)
             require(hit,'Expected policy cache hit')
-            rows.append(dict(split=split,query=q,target=target,bm25=[x['id'] for x in lex],dense=dense,hybrid=[x['id'] for x in hybrid],adaptive=[x['id'] for x in adaptive],adaptive_ms=adaptive_ms,bm25_ms=lexical_ms,query_embedding_ms=embedding_ms,dense_ms=dense_ms,hybrid_ms=hybrid_ms,warm_ms=warm_ms))
+            rows.append(dict(split=split,query=q,projected_query=projected,target=target,bm25=[x['id'] for x in lex],dense=dense,hybrid=[x['id'] for x in hybrid],adaptive=[x['id'] for x in adaptive],adaptive_ms=adaptive_ms,bm25_ms=lexical_ms,query_embedding_ms=embedding_ms,dense_ms=dense_ms,hybrid_ms=hybrid_ms,warm_ms=warm_ms))
     metrics={}
-    for split in ('original','paraphrases','all'):
+    for split in ('original','paraphrases','challenge','all'):
         sample=[r for r in rows if split=='all' or r['split']==split]; metrics[split]={}
         for method in ('bm25','dense','hybrid','adaptive'):
             ranks=[r[method].index(r['target'])+1 if r['target'] in r[method] else 0 for r in sample]
             metrics[split][method]={'recall_at_3':sum(bool(x) for x in ranks)/len(ranks),'mrr_at_3':sum(1/x if x else 0 for x in ranks)/len(ranks),'median_ms':statistics.median(r[method+'_ms'] for r in sample)}
-    return {'model':provider.embedding_model,'document_embedding_ms':build_ms,'dimensions':len(vectors[0]),'metrics':metrics,'median_cache_ms':statistics.median(r['warm_ms'] for r in rows),'cases':rows,'limitation':'Small authored synthetic corpus; paraphrase labels require manual review. Dense, equal-weight hybrid and adaptive share one measured query embedding per case; timings include that cost plus their own ranking time. This compares in-memory ranking on the same candidates, not Qdrant end-to-end latency. No independent production benchmark.'}
+    return {'model':provider.embedding_model,'document_embedding_ms':build_ms,'dimensions':len(vectors[0]),'metrics':metrics,'median_cache_ms':statistics.median(r['warm_ms'] for r in rows),'cases':rows,'limitation':'36 authored synthetic questions including 12 new challenge cases; labels require independent review. All methods use the same projected query; this isolates ranking and excludes assistant query expansion. Dense, equal-weight hybrid and adaptive share one measured query embedding per case; timings include that cost plus their own ranking time. This compares in-memory ranking, not Qdrant end-to-end latency. No independent production benchmark.'}
 
 def run(args):
     s=Settings.from_env(); p=Provider(s)

@@ -15,6 +15,17 @@ HARDSHIP = re.compile(r'\b(?:lost (?:my )?job|laid off|no money|can.t afford|can
 DOMAIN = re.compile(r'\b(?:loan|card|emi|instal+l?ments?|repayment|balance|credit|owe|debt|payment|pay|statement|foreclos\w*|hardship|fraud|grace|restructur\w*|settlement|spend|servicing|account|borrow\w*|deduction|refund|interest|mortgage)\b', re.I)
 FRUSTRATION = re.compile(r'\b(?:frustrat\w*|irritat\w*|dissatisf\w*|not helping|not helpful|useless|idiot|stupid|terrible service|bad service|unhelpful)\b',re.I)
 FOLLOWUP = re.compile(r'^(?:and (?:now|when|how|what)|how much (?:is|was) (?:that|it)|(?:how much|when|what) again|(?:can you )?show (?:me )?(?:the )?(?:complete |full )?breakdown|is it (?:currently )?usable|what if|so (?:i|it|that|my)|will you definitely|where did you get|why|what about|how about)\b', re.I)
+# Referential phrasing is shared by the dispatcher and planner; the actual
+# account operation still requires scoped context or an explicit intent.
+def is_followup(text):
+    from app.ai.dialogue_state import normalize_read
+    q = canonical(normalize_read(text))
+    return bool(FOLLOWUP.search(q) or re.fullmatch(
+        r'(?:and )?(?:could you (?:explain|elaborate)(?: on)? (?:that|it)|'
+        r'can you explain (?:that|it)|what does (?:that|it) mean|'
+        r'how does (?:that|it) work|what happens (?:then|next)|'
+        r'what are (?:my|the) options|what should i do next)', q))
+
 NEGATED_ACTION = re.compile(r"\b(?:do not|don't|never|not|forget|cancel|stop)\b[^.!?]{0,55}\b(?:pay|payment|repay|lock|unlock|freeze|unfreeze|request|statement)\b", re.I)
 
 
@@ -53,7 +64,7 @@ def service_reply(text, configured, prior=None, support=SUPPORT):
     if re.fullmatch(r'(?:no[, ]+)?i (?:meant|mean) (?:my |the )?loan',q):
         return 'workflow_switch', 'Of course. What would you like to know about your loan?'
     if re.fullmatch(r'(?:actually[, ]+)?(?:forget|cancel|stop) (?:the |my )?(?:payment|lock request|request)',q) or NEGATED_ACTION.search(q) and not re.search(r'\b(?:show|check|tell me)\b',q):
-        return 'clarification', 'No action has been executed by this message. Use Cancel on any pending confirmation you no longer want.'
+        return 'clarification', 'No action has been executed by this message. If a pending proposal is visible, you can cancel it there. Otherwise, there is nothing to confirm from this message.'
     return None
 
 
@@ -83,14 +94,14 @@ def context_read(text, workflow, prior):
     # Slot references resolve only against the current conversation's latest
     # relevant account read. They never create a proposal or reuse old amounts.
     if len(recent) == 1:
-        if re.fullmatch(r'(?:and )?(?:now|what about now|what is it now)', q):
+        if re.fullmatch(r"(?:and )?(?:now|what about now|what is it now|what's it now|is that still current)", q):
             return recent[0]
-        if recent[0] in {'loan.balance', 'loan.due', 'card.balance'} and re.fullmatch(r'(?:and )?(?:how much (?:is|was) (?:that|it)(?: again)?|how much again|what(?: is| was) (?:that|the) amount)', q):
+        if recent[0] in {'loan.balance', 'loan.due', 'card.balance'} and re.fullmatch(r"(?:and )?(?:how much (?:is|was|would) (?:that|it)(?: be| again)?|how much again|what(?: is| was|'s) (?:that|the) amount)", q):
             return recent[0]
     if workflow == 'loan' and recent:
-        if re.fullmatch(r'(?:and )?(?:when(?: is| was) (?:it|that) due|when do i (?:need|have) to pay (?:it|that)|(?:what is )?(?:the )?due date|the date|when exactly)', q):
+        if re.fullmatch(r'(?:and )?(?:when(?: is| was) (?:it|that) due|when do i (?:need|have) to pay (?:it|that)|(?:what is )?(?:the )?due date|the date|when exactly|when is (?:that|it)|when will (?:that|it) be due)', q):
             return 'loan.due'
-        if re.fullmatch(r'(?:and )?(?:(?:can you )?show (?:me )?(?:the )?(?:complete |full )?breakdown|how many (?:are )?(?:left|remaining)|how many more|(?:the )?schedule)', q):
+        if re.fullmatch(r'(?:and )?(?:(?:can you )?show (?:me )?(?:the )?(?:complete |full )?breakdown|how many (?:are )?(?:left|remaining)|how many more|how many (?:instal+l?ments?|payments) (?:are )?(?:left|remaining|remain)|(?:the )?schedule)', q):
             return 'loan.schedule'
     if re.fullmatch(r'is it (?:currently )?usable', q) and workflow == 'card':
         return 'card.status'

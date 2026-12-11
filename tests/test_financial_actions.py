@@ -29,6 +29,19 @@ def test_amount_and_confirmation_lifecycle(signed_in_client,channel):
     assert r2['status']=='executed' and r2['data']['amount']==200000
     assert signed_in_client.get('/api/overview').json()['loan']['balance']==initial-200000
 
+@pytest.mark.parametrize('channel', ['text', 'voice'])
+def test_approval_without_proposal_does_not_claim_a_button_exists(signed_in_client, channel):
+    cid = new_conversation(signed_in_client)
+    for question in ('Yes, go ahead.', 'Confirm the request.'):
+        r = conversation_chat(signed_in_client, cid, question, channel)
+        assert not r.get('proposal') and r['status'] == 'clarification'
+        assert 'If you see a pending proposal' in r['text']
+        assert 'ask me to prepare the action first' in r['text']
+    with signed_in_client.app.state.store.db() as db:
+        assert db.execute('SELECT count(*) FROM proposals').fetchone()[0] == 0
+    assert signed_in_client.get('/api/overview').json()['loan']['balance'] == 7500000
+
+
 def test_contextual_payment_never_crosses_conversations_or_workflows(signed_in_client):
     a=new_conversation(signed_in_client); b=new_conversation(signed_in_client)
     assert conversation_chat(signed_in_client,a,'When is my next EMI?')['tool']=='loan.due'

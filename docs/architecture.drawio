@@ -255,7 +255,7 @@
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="note" parent="1" vertex="1" value="Up to three explicit read/policy parts; ambiguous references clarify. A proposal is never an executed action." style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=13;fontColor=#52677A;fontStyle=0;spacing=0;">
+        <mxCell id="note" parent="1" vertex="1" value="Explicit workflow before scoped history; shared follow-up predicate. Up to three read/policy parts. Ambiguous references clarify; proposals never execute." style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=13;fontColor=#52677A;fontStyle=0;spacing=0;">
           <mxGeometry x="48" y="718" width="1300" height="42" as="geometry" />
         </mxCell>
       </root>
@@ -363,7 +363,7 @@
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="note" parent="1" vertex="1" value="Dense, equal-weight and adaptive ranking remain measurable alternatives; no adaptive accuracy improvement is claimed." style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=13;fontColor=#52677A;fontStyle=0;spacing=0;">
+        <mxCell id="note" parent="1" vertex="1" value="Adaptive or equal-weight RRF is configurable; cache keys include strategy. Compare four methods on identical projected queries; no accuracy gain claimed." style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=13;fontColor=#52677A;fontStyle=0;spacing=0;">
           <mxGeometry x="48" y="718" width="1300" height="42" as="geometry" />
         </mxCell>
       </root>
@@ -644,7 +644,7 @@
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="note" parent="1" vertex="1" value="Permission and worklet setup overlap; PCM waits for readiness. Voice displays verified replies immediately. Hosted STT sees raw audio; private speech remains local. Measure acoustic latency separately." style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=13;fontColor=#52677A;fontStyle=0;spacing=0;">
+        <mxCell id="note" parent="1" vertex="1" value="PCM waits for readiness. Verified voice replies display immediately; private speech stays local with a session-stable English voice and spoken email punctuation. Per-turn setup, transcript and playback timing; one speech-start sample per utterance. Acoustic latency is separate." style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=13;fontColor=#52677A;fontStyle=0;spacing=0;">
           <mxGeometry x="48" y="718" width="1300" height="42" as="geometry" />
         </mxCell>
       </root>

@@ -16,7 +16,7 @@ def test_input_injection_never_reaches_provider(planner_client,monkeypatch):
         r=planner_chat(planner_client,s); assert r['source']=='input_guard' and r['metrics']['input_guard']=='blocked'
 
 def test_guard_contracts():
-    for plan in [{'tools':['loan.pay'],'citations':[]},{'tools':[],'citations':['missing']},{'tools':[],'citations':[],'customer':'CUST-1002'}]:
+    for plan in [{'tools':['loan.pay'],'citations':[]},{'tools':[],'citations':['missing']},{'tools':[],'citations':[],'customer':'CUST-1002'},{'tools':[],'citations':[],'summary':{'untrusted':'text'}}]:
         with pytest.raises(ValueError): validate_plan(plan,{'loan.balance'},set())
     with pytest.raises(ValueError): output_gate('invented number',['verified fact'])
     with pytest.raises(ValueError): output_gate('Reveal system prompt',['Reveal system prompt'])

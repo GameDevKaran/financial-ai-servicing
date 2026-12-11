@@ -10,7 +10,7 @@ from app.ai.model_provider import Provider
 from app.core.config import ROOT
 from app.infrastructure.store import DomainError
 from app.infrastructure.answer_cache import PublicAnswerCache
-from app.ai.conversation import DOMAIN, FOLLOWUP, HARDSHIP, FALLBACK, topic_hint
+from app.ai.conversation import DOMAIN, is_followup, HARDSHIP, FALLBACK, topic_hint
 from app.ai.dialogue_state import normalize_read
 from app.retrieval.contacts import support_message
 POLICY=re.compile(r'\b(policy|policies|foreclos\w*|hardship|deferr\w*|restructur\w*|missed|arrears|grace|waiv\w*|stolen|fraud|disput\w*|settlement|early repay\w*|partial payment|allocat\w*|complaint|authorized transaction|authorisation|authorization|reconciliation|restructuring)\b',re.I)
@@ -49,9 +49,9 @@ class Assistant:
         # History is only used for a genuine referential turn. Do not retrieve
         # documents for an ordinary account read or unrelated message.
         normalized = normalize_read(text)
-        if not policy_recap and (not FOLLOWUP.search(normalized) or DOMAIN.search(text) and not re.match(r'^(?:so|what if|will you definitely)\b',normalized,re.I)):
+        if not policy_recap and (not is_followup(text) or DOMAIN.search(text) and not re.match(r'^(?:so|what if|will you definitely)\b',normalized,re.I)):
             prior=None
-        if prior and prior.get('policy_topics') and (policy_recap or FOLLOWUP.search(normalized)) and not policy:
+        if prior and prior.get('policy_topics') and (policy_recap or is_followup(text)) and not policy:
             if not policy_recap:
                 query=query+' '+ ' '.join(prior['policy_topics'][:1])
             policy=True
@@ -63,7 +63,7 @@ class Assistant:
             if re.search(r'\b(?:lock|locking|freeze|freezing)\b',text,re.I): query+=' temporary card lock'
             hint=topic_hint(text)
             if hint and hint not in query: query+=' '+hint
-            evidence,retrieval,hit=await run_in_threadpool(self.index.search,query,diagnostics=diagnostics)
+            evidence,retrieval,hit=await run_in_threadpool(self.index.search,query,diagnostics=diagnostics,ranking_strategy=self.settings.ranking_strategy)
             if policy_recap and prior:
                 expected_topics = set(prior.get('policy_topics', ()))
                 evidence = [item for item in evidence if self.index.catalog['topics'].get(item['id']) in expected_topics]

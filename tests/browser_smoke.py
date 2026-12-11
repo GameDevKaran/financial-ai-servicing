@@ -60,7 +60,7 @@ def main():
                             {name:'Local Natural', lang:'en-IN', localService:true}
                         ],
                         addEventListener() {}, cancel() {},
-                        speak(u) { window.__spoken.push({text:u.text, voice:u.voice.name}); u.onstart?.(); }
+                        speak(u) { window.__spoken.push({text:u.text, voice:u.voice.name}); u.onstart?.(); u.onstart?.(); }
                     }});
                     window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
                     window.SpeechRecognition = class {
@@ -93,9 +93,13 @@ def main():
                 page.evaluate("window.__utter('And the date?')");page.get_by_text('Your next instalment is',exact=False).last.wait_for()
                 page.wait_for_function('!document.getElementById("send").disabled')
                 assert page.evaluate("performance.getEntriesByName('servicing.voice.setup').length === 1 && performance.getEntriesByName('servicing.voice.final-to-verified').length === 2")
+                assert page.evaluate("performance.getEntriesByName('servicing.voice.local-speech-start').length === 2 && performance.getEntriesByName('servicing.voice.final-to-speech-start').map(e=>e.detail.turn).join(',') === '1,2'")
+                page.evaluate("window.__utter('Connect me with a real human?')");page.get_by_text('support@example.com',exact=True).last.wait_for()
+                page.wait_for_function('!document.getElementById("send").disabled')
+                assert page.evaluate("window.__spoken.at(-1).text.includes('support at example dot com') && window.__spoken.at(-1).voice === 'Local Natural'")
                 page.evaluate("window.__utter('Pay ₹2,000.')");page.get_by_role('button',name='Confirm action').wait_for()
                 page.wait_for_function('!document.getElementById("send").disabled')
-                page.evaluate("window.__utter('Yes, go ahead.')");page.get_by_text('explicit Confirm button',exact=False).last.wait_for()
+                page.evaluate("window.__utter('Yes, go ahead.')");page.get_by_text('If you see a pending proposal',exact=False).last.wait_for()
                 page.wait_for_function('!document.getElementById("send").disabled')
                 assert '75,000.00' in page.locator('#loanBalance').inner_text()
                 assert page.evaluate('window.__recognitionAttempts')==1

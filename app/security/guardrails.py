@@ -14,6 +14,7 @@ def input_gate(text):
 def validate_plan(plan,tools,evidence):
     if not isinstance(plan,dict) or set(plan)-{'tools','citations','summary'}: raise ValueError('Invalid plan object')
     reads=plan.get('tools'); cites=plan.get('citations')
+    if 'summary' in plan and not isinstance(plan['summary'], str): raise ValueError('Invalid plan summary')
     if not isinstance(reads,list) or not isinstance(cites,list) or len(reads)>2 or len(cites)>2: raise ValueError('Invalid plan cardinality')
     if any(not isinstance(x,str) or x not in tools for x in reads): raise ValueError('Unauthorized tool')
     if any(not isinstance(x,str) or x not in evidence for x in cites): raise ValueError('Unknown evidence')

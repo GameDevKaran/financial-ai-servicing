@@ -8,10 +8,11 @@ let hostedAudio = false, streamingAudio = false, activeAudio = null, audioURL = 
 let voiceMode = false, voiceTimer = null, restartTimer = null;
 let liveSocket = null, liveStream = null, liveNode = null, liveSource = null, liveMuted = null, liveStarting = false, liveQueued = null, workletLoaded = false, liveGeneration = 0;
 let workletPreparation = null, voiceSetupStarted = null;
-const voiceMeasureNames = ['servicing.voice.setup', 'servicing.voice.final-to-verified', 'servicing.voice.local-speech-start', 'servicing.voice.hosted-first-scheduled', 'servicing.voice.recorded-playback'];
-function voiceMeasure(name, start, end = performance.now()) {
+let voiceTurn = 0, activeVoiceTurn = null, firstInterimAt = null, browserSpeechEnd = null;
+const voiceMeasureNames = ['servicing.voice.setup', 'servicing.voice.final-to-verified', 'servicing.voice.local-speech-start', 'servicing.voice.hosted-first-scheduled', 'servicing.voice.recorded-playback', 'servicing.voice.interim-to-final', 'servicing.voice.browser-speechend-to-final', 'servicing.voice.final-to-speech-start'];
+function voiceMeasure(name, start, end = performance.now(), turn = activeVoiceTurn) {
     // Browser-local, numeric stage measurements only; no prompt or account data.
-    try { performance.measure('servicing.voice.' + name, {start, end}); } catch { /* optional measurement */ }
+    try { performance.measure('servicing.voice.' + name, {start, end, detail: {turn: turn?.number ?? null}}); } catch { /* optional measurement */ }
 }
 function voiceReady() {
     if (voiceSetupStarted !== null) {
@@ -204,7 +205,7 @@ function newConversation() {
     historyList();
 }
 // Prepare the local voice inventory without playing audio or sending account text.
-let localVoices = [];
+let localVoices = [], sessionLocalVoice = null;
 function refreshLocalVoices() {
     localVoices = (window.speechSynthesis?.getVoices() || []).filter(v => v.localService && /^en(?:-|$)/i.test(v.lang));
 }
@@ -212,7 +213,10 @@ refreshLocalVoices();
 window.speechSynthesis?.addEventListener?.('voiceschanged', refreshLocalVoices);
 function spokenText(text) {
     // Presentation only: preserve exact values; the authoritative text is unchanged.
-    return text.replace(/₹(\d+(?:,\d{2,3})*)(?:\.(\d{2}))?(?![\d,]|\.\d)/g, (_, whole, minor) => {
+    return text.replace(/[A-Za-z0-9][A-Za-z0-9._+\-]*@[A-Za-z0-9](?:[A-Za-z0-9.\-]*[A-Za-z0-9])?\.[A-Za-z]{2,24}\b/g, address => {
+        const spoken = { '@': ' at ', '.': ' dot ', '_': ' underscore ', '+': ' plus ', '-': ' hyphen ' };
+        return address.replace(/[@._+\-]/g, ch => spoken[ch]);
+    }).replace(/₹(\d+(?:,\d{2,3})*)(?:\.(\d{2}))?(?![\d,]|\.\d)/g, (_, whole, minor) => {
         const n = whole.replace(/,/g, '');
         return `${n} ${n === '1' ? 'rupee' : 'rupees'}${minor && minor !== '00' ? ` and ${Number(minor)} paise` : ''}`;
     }).replace(/\bEMI\b/g, 'E M I').replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (original, y, m, d) => {
@@ -225,11 +229,12 @@ function say(text) {
     if (!voiceMode || !('speechSynthesis' in window)) return false;
     refreshLocalVoices();
     const quality = v => (/natural|enhanced|premium|neural/i.test(v.name) ? 4 : 0) + (/^en-IN$/i.test(v.lang) ? 2 : 0) + (v.default ? 1 : 0);
-    const v = [...localVoices].sort((a,b) => quality(b)-quality(a))[0];
+    const v = sessionLocalVoice || [...localVoices].sort((a,b) => quality(b)-quality(a))[0];
     if (!v) {
         set('voiceState', 'No local speech voice available; secure text remains on screen.');
         return false;
     }
+    sessionLocalVoice = v;
     window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(spokenText(text));
     u.voice = v;
@@ -237,7 +242,15 @@ function say(text) {
     u.rate = .97;
     u.pitch = 1;
     const generation = playbackGeneration, started = performance.now();
-    u.onstart = () => { if (voiceMode && generation === playbackGeneration) voiceMeasure('local-speech-start', started); };
+    const turn = activeVoiceTurn;
+    let startReported = false;
+    u.onstart = () => {
+        if (startReported || !voiceMode || generation !== playbackGeneration) return;
+        startReported = true;
+        const now = performance.now();
+        voiceMeasure('local-speech-start', started, now, turn);
+        if (turn) voiceMeasure('final-to-speech-start', turn.endedAt, now, turn);
+    };
     window.speechSynthesis.speak(u);
     return true;
 }
@@ -360,6 +373,7 @@ async function showResult(r, rt, voiceTime, rid, pending = null, speechGeneratio
                 if (busy)
                     return;
                 stopPlayback();
+                activeVoiceTurn = null;
                 for (const el of box.children)
                     el.disabled = true;
                 const e = epoch;
@@ -563,6 +577,7 @@ function stopPlayback() {
 async function speakHosted(rid, text) {
     stopPlayback();
     const generation = playbackGeneration, e = epoch;
+    const turn = activeVoiceTurn;
     unlockAudio();
     if (streamingAudio && audioContext && audioContext.state === 'running') {
         const controller = new AbortController();
@@ -600,7 +615,7 @@ async function speakHosted(rid, text) {
                 at += buffer.duration;
                 if (!first) {
                     first = true;
-                    voiceMeasure('hosted-first-scheduled', t);
+                    voiceMeasure('hosted-first-scheduled', t, performance.now(), turn);
                 }
             }
             if (!first)
@@ -618,9 +633,9 @@ async function speakHosted(rid, text) {
         }
     }
     if (generation === playbackGeneration && e === epoch)
-        await speakRecorded(rid, text, generation);
+        await speakRecorded(rid, text, generation, turn);
 }
-async function speakRecorded(rid, text, generation) {
+async function speakRecorded(rid, text, generation, turn) {
     const e = epoch;
     try {
         activeAudio?.pause();
@@ -638,7 +653,7 @@ async function speakRecorded(rid, text, generation) {
         audioURL = URL.createObjectURL(blob);
         activeAudio = new Audio(audioURL);
         await activeAudio.play();
-        if (generation === playbackGeneration && e === epoch) voiceMeasure('recorded-playback', t);
+        if (generation === playbackGeneration && e === epoch) voiceMeasure('recorded-playback', t, performance.now(), turn);
     }
     catch (err) {
         if (e === epoch && generation === playbackGeneration && err.name !== 'AbortError') {
@@ -674,6 +689,7 @@ function stopLive(message = '') {
     liveGeneration++;
     clearTimeout(voiceTimer); clearTimeout(restartTimer);
     liveQueued = null; liveStarting = false; voiceEnd = null; voiceSetupStarted = null;
+    activeVoiceTurn = null; firstInterimAt = null; browserSpeechEnd = null;
     voiceUI(false);
     const r = recognition; recognition = null;
     try { r?.abort(); } catch { /* already ended */ }
@@ -689,6 +705,7 @@ function drainVoiceQueue() {
     if (!voiceMode || busy) return;
     if (liveQueued) {
         const next = liveQueued; liveQueued = null;
+        activeVoiceTurn = next.turn;
         voiceEnd = next.endedAt;
         send(next.text, 'voice');
     } else if (!$('voiceState').textContent.startsWith('Review the action')) {
@@ -697,6 +714,7 @@ function drainVoiceQueue() {
 }
 function interimVoice(text) {
     if (!voiceMode || !text.trim()) return;
+    if (firstInterimAt === null) firstInterimAt = performance.now();
     if (text.trim().length >= 3) {
         stopPlayback();
     }
@@ -708,15 +726,21 @@ function finalVoice(text) {
     stopPlayback();
     set('interimText', text);
     const endedAt = performance.now();
+    const interimAt = firstInterimAt, speechEnd = browserSpeechEnd;
+    firstInterimAt = null; browserSpeechEnd = null;
     if (text.trim().length > 1000) {
         set('voiceState', 'That was too long. Please ask a shorter question.');
         return;
     }
+    if (busy && liveQueued) { set('voiceState', 'One question is queued. Please repeat after the reply.'); return; }
+    const turn = {number: ++voiceTurn, endedAt};
+    if (interimAt !== null) voiceMeasure('interim-to-final', interimAt, endedAt, turn);
+    if (speechEnd !== null) voiceMeasure('browser-speechend-to-final', speechEnd, endedAt, turn);
     if (busy) {
-        if (liveQueued) { set('voiceState', 'One question is queued. Please repeat after the reply.'); return; }
-        liveQueued = {text, endedAt};
+        liveQueued = {text, endedAt, turn};
         set('voiceState', 'Next question queued…');
     } else {
+        activeVoiceTurn = turn;
         voiceEnd = endedAt;
         send(text, 'voice');
     }
@@ -726,7 +750,8 @@ function startBrowserVoice(g) {
     const r = new SpeechRecognitionClass(); recognition = r;
     r.lang = 'en-IN'; r.interimResults = true; r.continuous = true;
     r.onstart = () => { if (g === liveGeneration && voiceMode) voiceReady(); };
-    r.onspeechstart = () => { if (g === liveGeneration && voiceMode) stopPlayback(); };
+    r.onspeechstart = () => { if (g === liveGeneration && voiceMode) { browserSpeechEnd = null; stopPlayback(); } };
+    r.onspeechend = () => { if (g === liveGeneration && voiceMode) browserSpeechEnd = performance.now(); };
     r.onresult = event => {
         if (g !== liveGeneration || !voiceMode) return;
         let interim = '', final = '';
@@ -754,6 +779,8 @@ function startBrowserVoice(g) {
 async function startVoice() {
     if (voiceMode || busy) return;
     for (const name of voiceMeasureNames) performance.clearMeasures(name);
+    sessionLocalVoice = null;
+    voiceTurn = 0; activeVoiceTurn = null; firstInterimAt = null; browserSpeechEnd = null;
     voiceSetupStarted = performance.now();
     voiceNotice(''); voiceUI(true); set('voiceState', 'Connecting voice…');
     const e = epoch, g = ++liveGeneration;

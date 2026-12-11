@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from app.infrastructure.store import Store, DomainError, money
 from app.infrastructure.history import require_conversation, save_turn
 from app.ai.router import Router, Route, PAYMENT
-from app.ai.conversation import service_reply, context_read, DOMAIN, FOLLOWUP, HARDSHIP, FALLBACK, spoken_due_read, payment_dialogue, contextual_clarification
+from app.ai.conversation import service_reply, context_read, DOMAIN, is_followup, HARDSHIP, FALLBACK, spoken_due_read, payment_dialogue, contextual_clarification
 from app.ai.dialogue_state import read_context, repair_intent, CAPABILITIES, normalize_read
 from app.retrieval.contacts import registry, support_message
 from app.ai.compound import split_questions, explicit_workflow, ACTION_START, MAX_PARTS
@@ -98,10 +98,10 @@ class Engine:
         started=time.perf_counter(); trace=uuid4().hex; tag('servicing.trace_id',trace); fp=fingerprint(['chat',text,workflow,channel]+([ctx['conversation_id']] if ctx.get('conversation_id') else []))
         ctx={**ctx,'history_question':text}
         async with self.chat_locks[int(ctx['sid'][:8],16)%len(self.chat_locks)]:
+            workflow = explicit_workflow(text, workflow)
             existing,prior=await run_in_threadpool(self.context_snapshot,ctx,rid,fp,workflow)
             if existing: return existing
             t=time.perf_counter(); blocked=input_gate(text); plan=None; evidence=[]; advanced_metrics={}; source=None
-            workflow=explicit_workflow(text, workflow)
             support=support_message(self.assistant.index,text)
             special=service_reply(text,self.router.messages,prior,support)
             payment=payment_dialogue(text,workflow,prior)
@@ -140,14 +140,14 @@ class Engine:
                 resolved=context_read(text,workflow,prior) if not policy_question else None
                 if resolved:
                     route=Route(resolved,{},'account_read')
-                elif policy_question or (prior and prior.get('policy_topics') and FOLLOWUP.search(normalize_read(text)) and not (local and local.tool in self.assistant.reads and ACCOUNT_ONLY.fullmatch(text.strip()))):
+                elif policy_question or (prior and prior.get('policy_topics') and is_followup(text) and not (local and local.tool in self.assistant.reads and ACCOUNT_ONLY.fullmatch(text.strip()))):
                     plan,evidence,advanced_metrics,source=await self.assistant.plan(text,workflow,prior)
                     route=Route(None,{},source,'') if plan is not None else Route(None,{},'clarification',FALLBACK+' '+support)
-                elif local and local.tool in self.assistant.reads and (DOMAIN.search(text) or (prior and (prior.get('recent_read_tools') or prior.get('policy_topics')) and FOLLOWUP.search(normalize_read(text))) or ACCOUNT_ONLY.fullmatch(text.strip()) or re.fullmatch(r'(?:show )?(?:balance|schedule|status|due date)[?.!]*',text.strip(),re.I)):
+                elif local and local.tool in self.assistant.reads and (DOMAIN.search(text) or (prior and (prior.get('recent_read_tools') or prior.get('policy_topics')) and is_followup(text)) or ACCOUNT_ONLY.fullmatch(text.strip()) or re.fullmatch(r'(?:show )?(?:balance|schedule|status|due date)[?.!]*',text.strip(),re.I)):
                     route=Route(local.tool,local.args,'account_read')
                 elif local and local.tool in self.assistant.reads: route=Route(None,{},'clarification',FALLBACK)
                 elif local: route=local
-                elif not DOMAIN.search(text) and not (prior and (prior.get('recent_read_tools') or prior.get('policy_topics')) and FOLLOWUP.search(normalize_read(text))) and not self.router.intent.predict(text,workflow) and self.assistant.settings.ai_mode!='hybrid':
+                elif not DOMAIN.search(text) and not (prior and (prior.get('recent_read_tools') or prior.get('policy_topics')) and is_followup(text)) and not self.router.intent.predict(text,workflow) and self.assistant.settings.ai_mode!='hybrid':
                     route=Route(None,{},'clarification',contextual_clarification(prior,workflow))
                 elif self.assistant.settings.ai_mode=='advanced':
                     plan,evidence,advanced_metrics,source=await self.assistant.plan(text,workflow,prior)

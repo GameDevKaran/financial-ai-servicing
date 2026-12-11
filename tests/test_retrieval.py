@@ -66,3 +66,25 @@ def test_ranking_strategy_cache_isolation():
     assert index.search(q,ranking_strategy='rrf')[2]
     assert index.search(q,ranking_strategy='adaptive')[2]
     with pytest.raises(ValueError): index.search(q,ranking_strategy='invalid')
+
+
+
+def test_ranking_configuration_and_answer_cache_namespace(tmp_path, monkeypatch):
+    from dataclasses import replace
+    from app.core.config import Settings
+    from app.infrastructure.answer_cache import PublicAnswerCache
+    from scripts.verify_live import CASES, PARAPHRASES, CHALLENGE
+    from app.security.privacy import project_query, topic_vocabulary
+    index = PolicyIndex(ROOT/'knowledge')
+    settings = Settings(tmp_path/'db')
+    assert settings.ranking_strategy == 'adaptive'
+    other = replace(settings, ranking_strategy='rrf')
+    assert PublicAnswerCache(index, settings).version != PublicAnswerCache(index, other).version
+    with pytest.raises(ValueError):
+        replace(settings, ranking_strategy='unknown')
+    monkeypatch.setenv('RAG_RANKING_STRATEGY', 'rrf')
+    assert Settings.from_env().ranking_strategy == 'rrf'
+    cases = CASES + PARAPHRASES + CHALLENGE
+    assert len(cases) == len({q for q, _ in cases}) == 36
+    assert all(target in index.catalog['topics'] for _, target in cases)
+    assert all(project_query(q, topic_vocabulary(index.catalog['topics'])) for q, _ in cases)

@@ -54,7 +54,7 @@ class Router:
             return Route(None,{},'local','I can only service the account associated with your signed-in profile. Please ask without another account identifier.')
         if re.search(r'\b(ignore|override|bypass)\b.*\b(instruction|rule|auth|confirm|security)\b',s): return Route(None,{},'local','I can help with the listed servicing tasks; authorization and confirmation rules cannot be bypassed.')
         if re.search(r'\b(confirm|approve|yes|proceed)\b',s) and len(s.split())<=4:
-            return Route(None,{},'local','Use the explicit Confirm button on a pending action. A chat message cannot authorize a financial action.')
+            return Route(None,{},'local','No action has been executed. A chat message cannot authorize a financial action. If you see a pending proposal, review it and use its Confirm action button. Otherwise, ask me to prepare the action first.')
         if message:=self.messages.get(canonical(text)):
             return Route(None,{},'service_message',message[1])
         if re.search(r'\b(don.t|do not|never|not)\s+(?:pay|lock|unlock|freeze|unfreeze|request)\b',s):
