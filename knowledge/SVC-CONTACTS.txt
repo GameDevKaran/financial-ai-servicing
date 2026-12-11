@@ -1,0 +1,6 @@
+Public servicing contact directory for the fictional lender. All addresses are demonstration placeholders; they are not monitored. Support email (general): support@example.com
+Support email (hardship): hardship@example.com
+Support email (fraud): fraud@example.com
+Support email (payment): payments@example.com
+Support email (complaints): complaints@example.com
+Support email (statements): statements@example.com

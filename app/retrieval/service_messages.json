@@ -1,0 +1,65 @@
+[
+  {
+    "id": "greeting",
+    "phrases": [
+      "hi",
+      "hello",
+      "hey",
+      "good morning",
+      "good afternoon",
+      "good evening",
+      "namaste"
+    ],
+    "reply": "Hello. How can I help with your loan or credit card?"
+  },
+  {
+    "id": "thanks",
+    "phrases": [
+      "thanks",
+      "thank you",
+      "thankyou",
+      "thanks a lot",
+      "thank you very much",
+      "many thanks"
+    ],
+    "reply": "You are welcome. Let me know if you need anything else."
+  },
+  {
+    "id": "wellbeing",
+    "phrases": [
+      "how are you",
+      "how are you doing",
+      "how is it going"
+    ],
+    "reply": "I am here to help. What would you like to know about your account?"
+  },
+  {
+    "id": "acknowledgement",
+    "phrases": [
+      "you are welcome",
+      "welcome",
+      "well come",
+      "no problem"
+    ],
+    "reply": "Let me know if you need any further assistance."
+  },
+  {
+    "id": "farewell",
+    "phrases": [
+      "bye",
+      "goodbye",
+      "see you",
+      "good night"
+    ],
+    "reply": "Take care. I am here whenever you need servicing assistance."
+  },
+  {
+    "id": "help",
+    "phrases": [
+      "help",
+      "what can you do",
+      "how can you help"
+    ],
+    "reply": "I can check loan balances, due dates and schedules, record loan payments, request statements, and manage credit card locks. Select a workflow or ask a question."
+  }
+]

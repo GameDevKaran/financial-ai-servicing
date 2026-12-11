@@ -1,0 +1,80 @@
+name: bitfia-servicing
+x-app: &application
+  build: .
+  image: bitfia-servicing:local
+  env_file: .env
+  environment:
+    DATABASE_URL: postgresql://servicing:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/servicing
+    QDRANT_URL: http://qdrant:6333
+    REDIS_URL: redis://redis:6379/0
+    OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
+    AI_MODE: advanced
+    KNOWLEDGE_RELEASE_PATH: /workspace/published
+    COOKIE_SECURE: 'false'
+  init: true
+services:
+  postgres:
+    image: postgres:16.9-alpine
+    environment:
+      POSTGRES_DB: servicing
+      POSTGRES_USER: servicing
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U servicing -d servicing']
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  qdrant:
+    image: qdrant/qdrant:v1.14.1
+    volumes:
+      - qdrant_data:/qdrant/storage
+  redis:
+    image: redis:7.4.2-alpine
+    command: [redis-server, --maxmemory, 128mb, --maxmemory-policy, allkeys-lru, --save, '', --appendonly, 'no']
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  jaeger:
+    image: jaegertracing/all-in-one:1.76.0
+    environment:
+      COLLECTOR_OTLP_ENABLED: 'true'
+      MEMORY_MAX_TRACES: '5000'
+    ports:
+      - '127.0.0.1:16686:16686'
+  ingest:
+    <<: *application
+    command: [python, -m, scripts.ingest]
+    depends_on:
+      qdrant:
+        condition: service_started
+    restart: 'no'
+  api:
+    <<: *application
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      ingest:
+        condition: service_completed_successfully
+      jaeger:
+        condition: service_started
+    ports:
+      - '127.0.0.1:8000:8000'
+    volumes:
+      - ./evidence:/workspace/evidence
+      - knowledge_releases:/workspace/published
+    command: [python, -m, uvicorn, app.main:app, --host, 0.0.0.0, --port, '8000', --workers, '2', --no-proxy-headers, --limit-concurrency, '100', --ws-max-size, '65536', --ws-max-queue, '4', --timeout-keep-alive, '5']
+    healthcheck:
+      test: [CMD, python, -c, 'import urllib.request; urllib.request.urlopen("http://127.0.0.1:8000/api/health", timeout=5)']
+      interval: 10s
+      timeout: 6s
+      retries: 12
+volumes:
+  postgres_data:
+  qdrant_data:
+  knowledge_releases:

@@ -1,0 +1,21 @@
+**
+!Dockerfile
+!requirements*.txt
+!app/
+!app/**
+!scripts/
+!scripts/**
+!tests/
+!tests/**
+!knowledge/
+!knowledge/**
+!evidence/
+!evidence/fixtures/
+!evidence/fixtures/**
+**/__pycache__/
+**/*.pyc
+
+# Generated bundled knowledge artifacts (runtime only)
+knowledge/catalog.json
+knowledge/extracted/
+knowledge/.catalog-*

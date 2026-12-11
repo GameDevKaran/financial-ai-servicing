@@ -1,0 +1,67 @@
+{
+  "CARD-01.pdf": {
+    "reviewed_source_sha256": "ce678fa3685a60ae44ac3b0d3219b1eb96cc3f97ab28bfcc882497ea14a3a51a",
+    "pages": {
+      "CARD-01:p1": {
+        "topic": "temporary card lock",
+        "answer": "A temporary card lock prevents new eligible card authorizations. It does not cancel already authorized transactions, outstanding balances or existing payment obligations."
+      },
+      "CARD-01:p2": {
+        "topic": "stolen card fraud",
+        "answer": "For suspected theft or unauthorized transactions, lock the card immediately and contact the fraud service desk. A temporary lock is not a substitute for replacement or a formal fraud investigation."
+      },
+      "CARD-01:p3": {
+        "topic": "available credit authorizations",
+        "answer": "Available credit is the credit limit minus the posted outstanding balance in the sandbox. Pending authorizations and settlement delays may affect the available credit in a live system."
+      }
+    }
+  },
+  "LOAN-01.pdf": {
+    "reviewed_source_sha256": "2790f039b3a352375062bdb5ae4e1438ef223f9b9771bf4c9f869cfa7df21d22",
+    "pages": {
+      "LOAN-01:p1": {
+        "topic": "repayment allocation partial payment",
+        "answer": "Payments are allocated to the oldest unpaid scheduled instalment first. A partial payment reduces the unpaid portion of that instalment. The next instalment remains outstanding until fully paid."
+      },
+      "LOAN-01:p2": {
+        "topic": "payment confirmation"
+      },
+      "LOAN-01:p3": {
+        "topic": "foreclosure early settlement quotation",
+        "answer": "Customers may request an early settlement quotation. The scheduled outstanding balance is not a binding foreclosure quote. A servicing specialist must verify accrued interest, contractual fees and the settlement date before issuing a quote."
+      }
+    }
+  },
+  "LOAN-02.pdf": {
+    "reviewed_source_sha256": "197d37c19d629638b522c3d5271b924597d1ef438b18fdf292bfa15b43f0bed2",
+    "pages": {
+      "LOAN-02:p1": {
+        "topic": "missed instalment grace period",
+        "answer": "A missed instalment may leave an unpaid scheduled balance. The customer should contact servicing before assuming a grace period or waiver. Charges depend on the executed agreement and are not calculated by the sandbox."
+      },
+      "LOAN-02:p2": {
+        "topic": "hardship assistance restructuring",
+        "answer": "Customers experiencing financial difficulty may request a hardship review. A specialist evaluates income changes and repayment capacity. A deferral or restructuring is not automatic and requires approval. Continue existing scheduled payments unless an amended agreement is confirmed."
+      },
+      "LOAN-02:p3": {
+        "topic": "payment dispute reconciliation",
+        "answer": "If a payment is not reflected, the customer should provide the payment reference through the authenticated channel. The servicing team reconciles the payment ledger before adjusting an account."
+      }
+    }
+  },
+  "SVC-01.pdf": {
+    "reviewed_source_sha256": "830927b79871a633860f1274fa3379a5abcf3798945594db1262816ea6c1d501",
+    "pages": {
+      "SVC-01:p1": {
+        "topic": "statement requests",
+        "answer": "An authenticated customer may request a statement for their own loan or credit card. The service desk creates a request reference after explicit confirmation. This sandbox does not deliver an actual statement."
+      },
+      "SVC-01:p2": {
+        "topic": "customer privacy"
+      },
+      "SVC-01:p3": {
+        "topic": "complaint escalation"
+      }
+    }
+  }
+}
